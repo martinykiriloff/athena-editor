@@ -10,11 +10,13 @@ import Foundation
 @MainActor
 struct ClaudeComposerTests {
 
-    /// A state with `src/app.ts` open, without launching the CLI.
+    /// A state with `src/notes.txt` open, without launching the CLI. Plain
+    /// text on purpose: a code file would start its language server, which
+    /// these tests don't need and a busy suite can't spare.
     private func makeState() async throws -> (AppState, URL) {
         let dir = FileManager.default.temporaryDirectory.appending(path: "athena-composer-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir.appending(path: "src"), withIntermediateDirectories: true)
-        let file = dir.appending(path: "src/app.ts")
+        let file = dir.appending(path: "src/notes.txt")
         try "line one\nline two\nline three\nline four\n".write(to: file, atomically: true, encoding: .utf8)
         let state = AppState()
         state.workspace = WorkspaceModel(rootURL: dir)
