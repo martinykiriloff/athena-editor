@@ -180,6 +180,7 @@ struct ClaudePanel: View {
             },
             emptyMessage: "No past conversations",
             width: 300,
+            searchPrompt: "Search conversations",
             help: "Resume a past conversation"
         ) { id in
             guard let session = sessions.first(where: { $0.id == id }) else { return }
@@ -384,8 +385,57 @@ struct ClaudePanel: View {
                 )
                 Divider()
             }
+            todoBar
             queueBar
             inputCard
+        }
+    }
+
+    // MARK: Pinned tasks
+
+    @State private var todosExpanded = false
+
+    /// Claude's current to-do list stays in view while it works.
+    @ViewBuilder
+    private var todoBar: some View {
+        let todos = appState.claudeActiveTodos
+        if !todos.isEmpty {
+            let done = todos.filter(\.isDone).count
+            let current = todos.first(where: \.isInProgress) ?? todos.first { !$0.isDone }
+            VStack(alignment: .leading, spacing: appState.sf(6)) {
+                Button {
+                    todosExpanded.toggle()
+                } label: {
+                    HStack(spacing: appState.sf(6)) {
+                        Image(systemName: "checklist")
+                            .font(.system(size: appState.sf(10)))
+                            .foregroundStyle(Color.accentColor)
+                        Text("Tasks \(done)/\(todos.count)")
+                            .font(.system(size: appState.sf(10.5), weight: .semibold).monospacedDigit())
+                        if !todosExpanded, let current {
+                            Text(current.content)
+                                .font(.system(size: appState.sf(10.5)))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: todosExpanded ? "chevron.down" : "chevron.up")
+                            .font(.system(size: appState.sf(8), weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if todosExpanded {
+                    ClaudeTodoList(items: todos)
+                }
+            }
+            .padding(.horizontal, appState.sf(10))
+            .padding(.vertical, appState.sf(6))
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: appState.sf(7)))
+            .padding(.horizontal, appState.sf(10))
+            .padding(.top, appState.sf(6))
         }
     }
 
@@ -439,32 +489,16 @@ struct ClaudePanel: View {
 
     @ViewBuilder
     private var contextBar: some View {
+        let autoContext = appState.claudeAutoContext
         let hasChips = !appState.claudePendingContexts.isEmpty
             || !appState.claudePendingAttachments.isEmpty
-            || suggestedContext != nil
+            || autoContext != nil
 
         if hasChips {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: appState.sf(6)) {
-                    if let suggestion = suggestedContext {
-                        Button {
-                            appState.addClaudeContext(suggestion)
-                        } label: {
-                            HStack(spacing: appState.sf(3)) {
-                                Image(systemName: "plus")
-                                Text(suggestion.label)
-                            }
-                            .font(.system(size: appState.sf(10)))
-                            .padding(.horizontal, appState.sf(6))
-                            .padding(.vertical, appState.sf(3))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: appState.sf(4))
-                                    .strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .help("Add the current editor selection as context")
+                    if let autoContext {
+                        AutoContextChip(ref: autoContext) { appState.dismissClaudeAutoContext() }
                     }
 
                     ForEach(appState.claudePendingContexts) { ref in
@@ -481,12 +515,6 @@ struct ClaudePanel: View {
             }
             .padding(.top, appState.sf(8))
         }
-    }
-
-    /// The editor's live selection (or focused file) when it isn't attached yet.
-    private var suggestedContext: ClaudeContextRef? {
-        guard let ref = appState.claudeEditorSelection ?? appState.focusedTabContextRef() else { return nil }
-        return appState.claudePendingContexts.contains(ref) ? nil : ref
     }
 
     // MARK: Input
@@ -522,19 +550,59 @@ struct ClaudePanel: View {
     /// Send is where the eye ends up after typing.
     private var composerToolbar: some View {
         HStack(spacing: appState.sf(4)) {
-            PanelIconButton(systemImage: "paperclip", help: "Attach files (or drag & drop onto the panel)") {
-                presentAttachmentPicker()
-            }
+            attachMenu
             permissionModeMenu
             modelMenu
+            thinkingToggle
 
             Spacer(minLength: appState.sf(4))
 
+            if let usage = appState.claudeContextUsage {
+                ContextUsageRing(usage: usage)
+            }
             sendButton
         }
         .padding(.leading, appState.sf(4))
         .padding(.trailing, appState.sf(6))
         .padding(.bottom, appState.sf(6))
+    }
+
+    private var attachMenu: some View {
+        Menu {
+            Button("Attach files…") { presentAttachmentPicker() }
+            Button("Paste image from clipboard") {
+                if !appState.attachClaudeClipboardImage() {
+                    appState.appendClaudeNotice("There's no image on the clipboard.", level: .info)
+                }
+            }
+            if let ref = appState.focusedTabContextRef() {
+                Button("Add \(ref.fileName)") { appState.addClaudeContext(ref) }
+            }
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.system(size: appState.sf(11)))
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: appState.sf(22), height: appState.sf(22))
+        .help("Attach files or a pasted image (or drag & drop onto the panel)")
+    }
+
+    private var thinkingToggle: some View {
+        let on = appState.claudeThinkingEnabled
+        return Button {
+            appState.setClaudeThinking(!on)
+        } label: {
+            Image(systemName: on ? "brain.fill" : "brain")
+                .font(.system(size: appState.sf(10.5)))
+                .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                .frame(width: appState.sf(22), height: appState.sf(22))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(on ? "Thinking on — click to turn off" : "Thinking off — click to turn on")
     }
 
     private var sendButton: some View {
@@ -1235,6 +1303,90 @@ private struct ContextChip: View {
         .padding(.horizontal, appState.sf(6))
         .padding(.vertical, appState.sf(3))
         .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: appState.sf(4)))
+    }
+}
+
+// MARK: - AutoContextChip
+
+/// The selection or open file the editor shares on its own — VS Code's
+/// prompt-box indicator, with an X to leave it out of this message.
+private struct AutoContextChip: View {
+    @Environment(AppState.self) private var appState
+
+    let ref: ClaudeContextRef
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: appState.sf(4)) {
+            Image(systemName: ref.lineRange == nil ? "eye" : "text.viewfinder")
+                .font(.system(size: appState.sf(9)))
+            Text(label)
+                .font(.system(size: appState.sf(10)))
+                .lineLimit(1)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: appState.sf(7), weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .help("Don't share this with the next message")
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, appState.sf(6))
+        .padding(.vertical, appState.sf(3))
+        .overlay(
+            RoundedRectangle(cornerRadius: appState.sf(4))
+                .strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+        )
+        .help(ref.lineRange == nil
+              ? "Claude sees which file is open"
+              : "Claude sees the selected lines")
+    }
+
+    private var label: String {
+        guard let lines = ref.lineRange else { return ref.fileName }
+        let count = lines.upperBound - lines.lowerBound + 1
+        return "\(ref.fileName) · \(count) line\(count == 1 ? "" : "s") selected"
+    }
+}
+
+// MARK: - ContextUsageRing
+
+/// How full the context window is, from the CLI's own accounting.
+private struct ContextUsageRing: View {
+    @Environment(AppState.self) private var appState
+
+    let usage: ClaudeContextUsage
+
+    var body: some View {
+        HStack(spacing: appState.sf(3)) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: appState.sf(2))
+                Circle()
+                    .trim(from: 0, to: usage.fraction)
+                    .stroke(tint, style: StrokeStyle(lineWidth: appState.sf(2), lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: appState.sf(11), height: appState.sf(11))
+            Text("\(Int((usage.fraction * 100).rounded()))%")
+                .font(.system(size: appState.sf(9.5)).monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, appState.sf(4))
+        .help(tooltip)
+        .accessibilityLabel("Context \(Int((usage.fraction * 100).rounded())) percent used")
+    }
+
+    private var tint: Color {
+        usage.fraction > 0.85 ? .red : usage.fraction > 0.65 ? .orange : .secondary
+    }
+
+    private var tooltip: String {
+        let used = usage.categories.filter { $0.kind == "used" && $0.tokens > 0 }
+            .sorted { $0.tokens > $1.tokens }
+            .map { "\($0.name): \($0.tokens.formatted())" }
+        return (["Context: \(usage.totalTokens.formatted()) of \(usage.maxTokens.formatted()) tokens"] + used
+                + ["Claude compacts automatically; /compact does it now."])
+            .joined(separator: "\n")
     }
 }
 

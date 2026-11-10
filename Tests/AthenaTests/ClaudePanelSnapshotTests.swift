@@ -106,4 +106,22 @@ struct ClaudePanelSnapshotTests {
         state.claudeEditReview?.proposal += "// tweaked by me\n"
         try await render(ClaudeEditReviewView(), state: state, name: "edit-review-modified", size: CGSize(width: 980, height: 420))
     }
+
+    @Test func composerExtras() async throws {
+        let state = makeState()
+        var todo = ClaudeToolCall(id: "t1", name: "TodoWrite")
+        todo.input = .object(["todos": .array([
+            .object(["content": .string("Add theme setting"), "status": .string("completed")]),
+            .object(["content": .string("Wire the toggle into Settings"), "status": .string("in_progress")]),
+            .object(["content": .string("Write tests"), "status": .string("pending")]),
+        ])])
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "Add dark mode", attachments: [], contexts: []), messageUuid: "u-1"),
+            .init(id: "tool:t1", kind: .tool(todo)),
+            .init(id: "a1", kind: .assistant(text: "Working on the Settings toggle now.", isStreaming: false)),
+        ]
+        state.claudeContextUsage = ClaudeContextUsage(totalTokens: 412_000, maxTokens: 1_000_000)
+        state.claudeEditorSelection = ClaudeContextRef(url: URL(fileURLWithPath: "/w/src/Settings.tsx"), lineRange: 12...18, kind: .selection)
+        try await render(ClaudePanel(), state: state, name: "composer-extras")
+    }
 }

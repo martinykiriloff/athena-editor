@@ -1,0 +1,104 @@
+// ClaudeComposerTests.swift
+// Athena — what the Claude composer adds to a message on its own.
+// Swift 6, strict concurrency.
+
+import Testing
+import Foundation
+@testable import Athena
+
+@Suite("Claude composer context")
+@MainActor
+struct ClaudeComposerTests {
+
+    /// A state with `src/app.ts` open, without launching the CLI.
+    private func makeState() async throws -> (AppState, URL) {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "athena-composer-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appending(path: "src"), withIntermediateDirectories: true)
+        let file = dir.appending(path: "src/app.ts")
+        try "line one\nline two\nline three\nline four\n".write(to: file, atomically: true, encoding: .utf8)
+        let state = AppState()
+        state.workspace = WorkspaceModel(rootURL: dir)
+        state.trust.state = .trusted
+        state.claudeEventTask = Task {}
+        await state.openFile(file)
+        return (state, file)
+    }
+
+    /// No selection: Claude is told which file is open, not its contents.
+    @Test func sharesTheOpenFilesName() async throws {
+        let (state, file) = try await makeState()
+        let note = try #require(state.claudeIDEContextNote())
+        #expect(note.hasPrefix("<ide_opened_file>"))
+        #expect(note.contains(file.path))
+        #expect(!note.contains("line two"))
+    }
+
+    /// A selection is shared with its text, from the tab (unsaved included).
+    @Test func sharesTheSelectedLines() async throws {
+        let (state, file) = try await makeState()
+        state.setClaudeEditorSelection(url: file, startLine: 2, endLine: 3)
+        let note = try #require(state.claudeIDEContextNote())
+        #expect(note.hasPrefix("<ide_selection>"))
+        #expect(note.contains("lines 2 to 3"))
+        #expect(note.contains("line two\nline three"))
+        #expect(!note.contains("line four"))
+    }
+
+    /// The X removes it until the selection changes.
+    @Test func dismissingLastsUntilTheSelectionChanges() async throws {
+        let (state, file) = try await makeState()
+        state.setClaudeEditorSelection(url: file, startLine: 2, endLine: 3)
+        state.dismissClaudeAutoContext()
+        #expect(state.claudeAutoContext == nil)
+        #expect(state.claudeIDEContextNote() == nil)
+
+        state.setClaudeEditorSelection(url: file, startLine: 1, endLine: 1)
+        #expect(state.claudeAutoContext?.lineRange == 1...1)
+    }
+
+    @Test func respectsTheShareSettings() async throws {
+        let (state, file) = try await makeState()
+        state.setClaudeEditorSelection(url: file, startLine: 2, endLine: 3)
+        state.claudeAttachSelection = false
+        #expect(state.claudeAutoContext?.lineRange == nil, "falls back to the open file")
+        state.claudeAttachOpenFile = false
+        #expect(state.claudeAutoContext == nil)
+    }
+
+    /// Explicitly attached context isn't also sent as auto context.
+    @Test func skipsWhatIsAlreadyAttached() async throws {
+        let (state, _) = try await makeState()
+        let ref = try #require(state.focusedTabContextRef())
+        state.addClaudeContext(ref)
+        #expect(state.claudeAutoContext == nil)
+    }
+
+    /// `/plan` is a mode switch, not a message to the agent.
+    @Test func planCommandSwitchesModeLocally() async throws {
+        let (state, _) = try await makeState()
+        state.claudePermissionMode = .normal
+        state.sendClaudeMessage("/plan")
+        #expect(state.claudePermissionMode == .plan)
+        #expect(!state.claudeTimeline.contains { if case .user = $0.kind { return true }; return false })
+    }
+
+    /// The latest top-level to-do list is pinned while unfinished.
+    @Test func pinsTheLatestUnfinishedTodoList() async throws {
+        let (state, _) = try await makeState()
+        func todo(_ id: String, _ items: [(String, String)], parent: String? = nil) -> ClaudeTimelineItem {
+            var call = ClaudeToolCall(id: id, name: "TodoWrite", parentToolUseId: parent)
+            call.input = .object(["todos": .array(items.map {
+                .object(["content": .string($0.0), "status": .string($0.1)])
+            })])
+            return ClaudeTimelineItem(id: "tool:\(id)", kind: .tool(call), parentToolUseId: parent)
+        }
+        state.claudeTimeline = [todo("t1", [("old", "pending")]), todo("t2", [("a", "completed"), ("b", "in_progress")])]
+        #expect(state.claudeActiveTodos.map(\.content) == ["a", "b"])
+
+        state.claudeTimeline.append(todo("t3", [("sub", "pending")], parent: "toolu_agent"))
+        #expect(state.claudeActiveTodos.map(\.content) == ["a", "b"], "subagent lists aren't pinned")
+
+        state.claudeTimeline.append(todo("t4", [("a", "completed"), ("b", "completed")]))
+        #expect(state.claudeActiveTodos.isEmpty, "a finished list unpins")
+    }
+}

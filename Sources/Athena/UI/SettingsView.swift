@@ -526,6 +526,32 @@ struct SettingsView: View {
             }
         }
 
+        SettingsSection(SettingsIndex.claudeCode) {
+            SettingRow("Share Selection with Claude") {
+                Toggle("Share Selection with Claude", isOn: Bindable(appState).claudeAttachSelection)
+                    .onChange(of: appState.claudeAttachSelection) { _, v in
+                        appState.persistSetting(v, for: "claudeAttachSelection")
+                    }
+            }
+            SettingRow("Share Open File with Claude") {
+                Toggle("Share Open File with Claude", isOn: Bindable(appState).claudeAttachOpenFile)
+                    .onChange(of: appState.claudeAttachOpenFile) { _, v in
+                        appState.persistSetting(v, for: "claudeAttachOpenFile")
+                    }
+            }
+            SettingRow("Initial Permission Mode") {
+                Picker("Initial Permission Mode", selection: Bindable(appState).claudeInitialPermissionMode) {
+                    ForEach(ClaudePermissionMode.allCases) { Text($0.title).tag($0) }
+                }
+                .onChange(of: appState.claudeInitialPermissionMode) { _, v in
+                    appState.persistSetting(v.rawValue, for: "claudeInitialPermissionMode")
+                }
+            }
+            Text("The selection, or else the open file's name, goes with each message to the Claude panel. Remove it for one message with the X beside it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         SettingsSection(SettingsIndex.ghostText) {
             SettingRow("Provider") {
                 Picker("Provider", selection: Bindable(appState).ghostTextProvider) {
@@ -903,13 +929,16 @@ enum SettingsIndex {
     static let minimap = SettingsIndexEntry(title: "Minimap", labels: ["Enable Minimap"])
     static let api = SettingsIndexEntry(title: "API", labels: ["Claude API Key", "Default Model"])
     static let ghostText = SettingsIndexEntry(title: "Predictive Completion (Ghost Text)", labels: ["Provider"])
+    static let claudeCode = SettingsIndexEntry(
+        title: "Claude Code",
+        labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode"])
 
     static func languageServerLabel(_ language: Language) -> String { "\(language.displayName) Server" }
     static let languageServers = SettingsIndexEntry(
         title: "Language Servers",
         labels: LanguageServerCatalog.configurableLanguages.map(languageServerLabel) + ["LSP", "Language Server Path"])
 
-    static let all = [font, indentation, display, cursor, files, diagnostics, theme, minimap, api, ghostText, languageServers]
+    static let all = [font, indentation, display, cursor, files, diagnostics, theme, minimap, api, claudeCode, ghostText, languageServers]
 }
 
 private struct SettingsSection<Content: View>: View {

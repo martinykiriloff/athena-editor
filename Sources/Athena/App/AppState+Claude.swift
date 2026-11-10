@@ -3,6 +3,7 @@
 // Swift 6, strict concurrency.
 
 import Foundation
+@preconcurrency import AppKit
 
 @MainActor
 extension AppState {
@@ -278,6 +279,8 @@ extension AppState {
         let attachments = claudePendingAttachments
         let contexts = claudePendingContexts
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
+        if attachments.isEmpty, contexts.isEmpty, handleLocalClaudeCommand(trimmed) { return }
+        let ideContext = claudeIDEContextNote()
 
         if claudeSessionInfo == nil && claudeEventTask == nil {
             startClaudeSession(resuming: claudeResumableSessionId)
@@ -292,6 +295,9 @@ extension AppState {
         ))
 
         var payload = claudePromptPayload(text: trimmed, attachments: attachments, contexts: contexts)
+        if let ideContext {
+            payload = ideContext + "\n\n" + payload
+        }
         if !claudeNextTurnNotes.isEmpty {
             payload = claudeNextTurnNotes.joined(separator: "\n") + "\n\n" + payload
             claudeNextTurnNotes = []
@@ -309,6 +315,100 @@ extension AppState {
         claudeStatus = "Thinking…"
         let service = claudeAgentService
         Task { await service.send(text: payload) }
+    }
+
+    /// Commands the panel handles itself rather than the CLI: `/clear` must
+    /// clear what the panel shows too, and `/plan` is a mode switch.
+    private func handleLocalClaudeCommand(_ text: String) -> Bool {
+        guard text.hasPrefix("/") else { return false }
+        let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
+        let argument = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+
+        switch parts[0] {
+        case "/clear", "/new":
+            newClaudeConversation()
+            return true
+        case "/plan":
+            setClaudePermissionMode(.plan)
+            // `/plan <task>` switches and starts planning it, as in VS Code.
+            if !argument.isEmpty { sendClaudeMessage(argument) }
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Editor context
+
+    /// What the editor would add to the next message on its own: the
+    /// selection if there is one, else the open file — unless the user
+    /// removed it or attached the same thing explicitly.
+    var claudeAutoContext: ClaudeContextRef? {
+        let candidate: ClaudeContextRef? = {
+            if claudeAttachSelection, let selection = claudeEditorSelection { return selection }
+            if claudeAttachOpenFile { return focusedTabContextRef() }
+            return nil
+        }()
+        guard let candidate, candidate != claudeDismissedAutoContext,
+              !claudePendingContexts.contains(candidate) else { return nil }
+        return candidate
+    }
+
+    /// The auto context as the CLI's own IDE tags — the same wrappers the
+    /// VS Code extension sends, which transcripts and Athena's history view
+    /// already treat as injected rather than typed.
+    func claudeIDEContextNote() -> String? {
+        guard let ref = claudeAutoContext else { return nil }
+        if let lines = ref.lineRange {
+            let text = claudeSelectedText(in: ref.url, lines: lines) ?? ""
+            return "<ide_selection>The user selected the lines \(lines.lowerBound) to \(lines.upperBound) "
+                + "from \(ref.url.path):\n\(text)\n\nThis may or may not be related to the current task."
+                + "</ide_selection>"
+        }
+        return "<ide_opened_file>The user opened the file \(ref.url.path) in the IDE. "
+            + "This may or may not be related to the current task.</ide_opened_file>"
+    }
+
+    /// The selected lines' text from the open tab (unsaved edits included).
+    private func claudeSelectedText(in url: URL, lines: ClosedRange<Int>) -> String? {
+        let content = openTabs.first { $0.fileURL == url }?.content
+            ?? (try? String(contentsOf: url, encoding: .utf8))
+        guard let content else { return nil }
+        let all = content.components(separatedBy: "\n")
+        let lower = max(1, lines.lowerBound), upper = min(all.count, lines.upperBound)
+        guard lower <= upper else { return nil }
+        return all[(lower - 1)...(upper - 1)].joined(separator: "\n")
+    }
+
+    /// The X on the auto-context chip.
+    func dismissClaudeAutoContext() {
+        claudeDismissedAutoContext = claudeAutoContext
+    }
+
+    /// The latest top-level `TodoWrite` list while any of it is unfinished —
+    /// pinned above the composer, as VS Code keeps the to-do list in view.
+    var claudeActiveTodos: [ClaudeTodoItem] {
+        for item in claudeTimeline.reversed() {
+            guard let call = item.toolCall, call.name == "TodoWrite", call.parentToolUseId == nil else { continue }
+            guard case .todos(let todos) = call.detail, todos.contains(where: { !$0.isDone }) else { return [] }
+            return todos
+        }
+        return []
+    }
+
+    /// Saves an image on the clipboard as a PNG attachment.
+    @discardableResult
+    func attachClaudeClipboardImage() -> Bool {
+        guard let image = NSImage(pasteboard: .general),
+              let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        else { return false }
+        let directory = FileManager.default.temporaryDirectory.appending(path: "athena-claude-images")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "pasted-\(UUID().uuidString.prefix(8)).png")
+        guard (try? png.write(to: url)) != nil else { return false }
+        addClaudeAttachments([url])
+        return true
     }
 
     /// Interrupts the running turn and drops anything queued behind it.

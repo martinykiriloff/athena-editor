@@ -94,6 +94,8 @@ struct ClaudePickerButton<ID: Hashable>: View {
     var emptyMessage: String = "Nothing here yet"
     var width: CGFloat = 272
     var opensUpward: Bool = false
+    /// Shows a filter field over the options when set.
+    var searchPrompt: String? = nil
     let help: String
     let onSelect: (ID) -> Void
 
@@ -162,6 +164,7 @@ struct ClaudePickerButton<ID: Hashable>: View {
             options: options,
             selection: selection,
             emptyMessage: emptyMessage,
+            searchPrompt: searchPrompt,
             onSelect: { id in
                 setPresented(false)
                 onSelect(id)
@@ -187,10 +190,21 @@ private struct ClaudePickerDropdown<ID: Hashable>: View {
     let options: [ClaudePickerOption<ID>]
     let selection: ID?
     let emptyMessage: String
+    let searchPrompt: String?
     let onSelect: (ID) -> Void
     let onDismiss: () -> Void
 
     @State private var highlighted: ID?
+    @State private var query = ""
+
+    /// The options matching the filter, all of them when there is none.
+    private var visibleOptions: [ClaudePickerOption<ID>] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return options }
+        return options.filter {
+            $0.title.lowercased().contains(q) || ($0.detail?.lowercased().contains(q) ?? false)
+        }
+    }
     @State private var rowsHeight: CGFloat = 0
     @FocusState private var isFocused: Bool
 
@@ -208,8 +222,19 @@ private struct ClaudePickerDropdown<ID: Hashable>: View {
                 .padding(.top, appState.sf(3))
                 .padding(.bottom, appState.sf(5))
 
-            if options.isEmpty {
-                Text(emptyMessage)
+            if let searchPrompt, !options.isEmpty {
+                TextField(searchPrompt, text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: appState.sf(11)))
+                    .padding(.horizontal, appState.sf(4))
+                    .padding(.bottom, appState.sf(5))
+                    .onSubmit {
+                        if let first = visibleOptions.first { onSelect(first.id) }
+                    }
+            }
+
+            if visibleOptions.isEmpty {
+                Text(options.isEmpty ? emptyMessage : "No matches")
                     .font(.system(size: appState.sf(11)))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -265,7 +290,7 @@ private struct ClaudePickerDropdown<ID: Hashable>: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: appState.sf(1)) {
-            ForEach(options) { option in
+            ForEach(visibleOptions) { option in
                 row(option).id(option.id)
             }
         }
@@ -323,6 +348,7 @@ private struct ClaudePickerDropdown<ID: Hashable>: View {
     }
 
     private func moveHighlight(_ delta: Int) -> KeyPress.Result {
+        let options = visibleOptions
         guard !options.isEmpty else { return .ignored }
         let current = options.firstIndex { $0.id == highlighted } ?? (delta > 0 ? -1 : options.count)
         let next = (current + delta + options.count) % options.count

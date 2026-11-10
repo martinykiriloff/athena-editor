@@ -372,6 +372,15 @@ final class AppState {
     /// Text for the composer to adopt — a forked turn being re-asked. The
     /// panel takes it and clears it.
     var claudeComposerDraft: String?
+    /// Share the editor selection with each message (VS Code's
+    /// `attachSelection`), and the open file's name (`attachOpenFile`).
+    var claudeAttachSelection: Bool = true
+    var claudeAttachOpenFile: Bool = true
+    /// The mode new sessions start in (VS Code's `initialPermissionMode`).
+    var claudeInitialPermissionMode: ClaudePermissionMode = .normal
+    /// The auto-attached context the user removed with its X; it stays off
+    /// until the selection or file changes.
+    var claudeDismissedAutoContext: ClaudeContextRef?
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,
@@ -1270,6 +1279,9 @@ final class AppState {
         async let gtcl = settingsService.value(for: "ghostTextCloudDailyLimit", default: 2000)
         async let gtcu = settingsService.value(for: "ghostTextCloudUsage", default: GhostTextCloudUsage())
         async let nep  = settingsService.value(for: "nextEditPredictionEnabled", default: false)
+        async let cas  = settingsService.value(for: "claudeAttachSelection", default: true)
+        async let caof = settingsService.value(for: "claudeAttachOpenFile", default: true)
+        async let cipm = settingsService.value(for: "claudeInitialPermissionMode", default: ClaudePermissionMode.normal.rawValue)
         ghostTextProvider = GhostTextProvider(rawValue: await gtp) ?? .none
         await loadLanguageServerOverrides()
         // An empty string is a valid `Codable` decode, not a missing key, so
@@ -1295,6 +1307,13 @@ final class AppState {
         ghostTextCloudDailyLimit = await gtcl
         ghostTextCloudUsage = await gtcu
         nextEditPredictionEnabled = await nep
+        claudeAttachSelection = await cas
+        claudeAttachOpenFile = await caof
+        claudeInitialPermissionMode = ClaudePermissionMode(rawValue: await cipm) ?? .normal
+        // Only before a session exists — never yank a live session's mode.
+        if claudeSessionInfo == nil && claudeTimeline.isEmpty {
+            claudePermissionMode = claudeInitialPermissionMode
+        }
 
         // Claude API key (shared with chat) — stored in the Keychain
         await loadClaudeAPIKey()

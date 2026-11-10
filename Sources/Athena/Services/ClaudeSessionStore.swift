@@ -40,7 +40,7 @@ actor ClaudeSessionStore {
     func recentSessions(
         workspace: URL,
         account: ClaudeAccount,
-        limit: Int = 15
+        limit: Int = 40
     ) -> [ClaudeStoredSession] {
         let projectsRoot = Self.configRoot(for: account).appending(path: "projects")
         let fm = FileManager.default
