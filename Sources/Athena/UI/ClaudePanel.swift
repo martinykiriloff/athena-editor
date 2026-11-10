@@ -234,8 +234,22 @@ struct ClaudePanel: View {
             }
 
         case .permission(let request):
-            ClaudePermissionCard(request: request) { decision in
-                appState.resolveClaudePermission(request, decision: decision)
+            if let questions = request.questions {
+                ClaudeQuestionCard(questions: questions) { answers in
+                    appState.resolveClaudePermission(
+                        request,
+                        decision: answers.map { .allowEdited(input: ClaudeQuestion.answeredInput(request.input, answers: $0)) }
+                            ?? .deny(message: "The user skipped these questions. Continue without the answers.")
+                    )
+                }
+            } else if let plan = request.plan {
+                ClaudePlanCard(plan: plan) { decision in
+                    appState.resolveClaudePlan(request, decision: decision)
+                }
+            } else {
+                ClaudePermissionCard(request: request) { decision in
+                    appState.resolveClaudePermission(request, decision: decision)
+                }
             }
 
         case .notice(let text, let level):
@@ -837,7 +851,8 @@ private struct UserTurnRow: View {
 
 // MARK: - AssistantTextRow
 
-private struct AssistantTextRow: View {
+/// Claude's prose as rendered markdown — also used for plans awaiting review.
+struct AssistantTextRow: View {
     @Environment(AppState.self) private var appState
 
     let text: String

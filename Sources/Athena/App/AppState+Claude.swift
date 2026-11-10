@@ -351,6 +351,51 @@ extension AppState {
         Task { await service.respond(to: request, decision: decision) }
     }
 
+    /// Answers `ExitPlanMode`. Approval carries a `setMode` rule — the same
+    /// one the CLI offers — so leaving plan mode and entering the chosen mode
+    /// happen atomically with the approval, before Claude's first edit.
+    func resolveClaudePlan(_ request: ClaudePermissionRequest, decision: ClaudePlanDecision) {
+        switch decision {
+        case .keepPlanning(let feedback):
+            let message = feedback.isEmpty
+                ? "The user wants to keep planning. Ask what they'd like changed."
+                : "The user wants to keep planning. Revise the plan: \(feedback)"
+            resolveClaudePermission(request, decision: .deny(message: message))
+
+        case .approve(let mode):
+            let setMode = ClaudePermissionSuggestion(
+                id: -1,
+                label: mode.title,
+                raw: .object([
+                    "type": .string("setMode"),
+                    "mode": .string(mode.cliValue),
+                    "destination": .string("session"),
+                ])
+            )
+            resolveClaudePermission(claudePlanWithEdits(request), decision: .allowAlways(suggestion: setMode))
+        }
+    }
+
+    /// The plan request with any edits the user made to the plan file in the
+    /// editor (saved or not), which are what they're actually approving.
+    private func claudePlanWithEdits(_ request: ClaudePermissionRequest) -> ClaudePermissionRequest {
+        guard let plan = request.plan, let path = plan.filePath else { return request }
+        let edited = openTabs.first { $0.fileURL?.path == path }?.content
+            ?? (try? String(contentsOfFile: path, encoding: .utf8))
+        guard let edited, edited != plan.text, var object = request.input.objectValue else { return request }
+        object["plan"] = .string(edited)
+        return ClaudePermissionRequest(
+            id: request.id,
+            toolUseId: request.toolUseId,
+            toolName: request.toolName,
+            displayName: request.displayName,
+            input: .object(object),
+            reason: request.reason,
+            suggestions: request.suggestions,
+            requiresUserInteraction: request.requiresUserInteraction
+        )
+    }
+
     // MARK: - Context attachments
 
     /// Stages files for the next message — the paperclip button and

@@ -1,0 +1,85 @@
+// ClaudePanelSnapshotTests.swift
+// Athena — renders the real Claude panel offscreen to PNGs for visual review.
+// Swift 6, strict concurrency.
+
+import Testing
+import AppKit
+import SwiftUI
+@testable import Athena
+
+/// Opt-in: `ATHENA_SNAPSHOT_DIR=/some/dir make test` writes one PNG per
+/// scenario there. Nothing is asserted about pixels — the images are for a
+/// person (or agent) to look at after a UI change.
+@Suite(
+    "Claude panel snapshots",
+    .serialized,
+    .enabled(if: ProcessInfo.processInfo.environment["ATHENA_SNAPSHOT_DIR"] != nil)
+)
+@MainActor
+struct ClaudePanelSnapshotTests {
+
+    private var outputDirectory: URL {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment["ATHENA_SNAPSHOT_DIR"] ?? NSTemporaryDirectory())
+    }
+
+    /// A state whose panel won't launch the CLI: the panel only starts a
+    /// session when no event task exists.
+    private func makeState() -> AppState {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.showClaudePanel = true
+        return state
+    }
+
+    private func render<V: View>(_ view: V, state: AppState, name: String, size: CGSize = CGSize(width: 380, height: 760)) async throws {
+        let host = NSHostingView(rootView: view.environment(state).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        let clock = ContinuousClock()
+        try await clock.sleep(until: clock.now.advanced(by: .milliseconds(400)))
+        host.layoutSubtreeIfNeeded()
+
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let url = outputDirectory.appending(path: "\(name).png")
+        try rep.representation(using: .png, properties: [:])?.write(to: url)
+        window.orderOut(nil)
+    }
+
+    private func permission(_ tool: String, input: JSONValue, suggestions: [ClaudePermissionSuggestion] = []) -> ClaudeTimelineItem {
+        ClaudeTimelineItem(id: "permission:\(tool)", kind: .permission(ClaudePermissionRequest(
+            id: "req-\(tool)", toolUseId: "toolu-\(tool)", toolName: tool, displayName: tool,
+            input: input, reason: nil, suggestions: suggestions, requiresUserInteraction: true
+        )))
+    }
+
+    @Test func questionAndPlanCards() async throws {
+        let state = makeState()
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "Add a dark mode toggle", attachments: [], contexts: [])),
+            permission("AskUserQuestion", input: .object([
+                "questions": .array([.object([
+                    "question": .string("Where should the toggle live?"),
+                    "header": .string("Placement"),
+                    "multiSelect": .bool(false),
+                    "options": .array([
+                        .object(["label": .string("Settings page"), "description": .string("Alongside the other appearance options")]),
+                        .object(["label": .string("Header"), "description": .string("Always visible, one click away")]),
+                    ]),
+                ])]),
+            ])),
+        ]
+        try await render(ClaudePanel(), state: state, name: "question-card")
+
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "Plan the dark mode work", attachments: [], contexts: [])),
+            permission("ExitPlanMode", input: .object([
+                "plan": .string("# Plan: dark mode\n\n## Steps\n1. Add a `theme` setting\n2. Read it in `App.tsx`\n3. Add the toggle to Settings\n\n## Tests\n- Toggle flips the class on `<html>`"),
+                "planFilePath": .string("/tmp/plan.md"),
+            ])),
+        ]
+        try await render(ClaudePanel(), state: state, name: "plan-card")
+    }
+}

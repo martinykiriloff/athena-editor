@@ -329,6 +329,8 @@ extension ClaudeToolCall {
         case "Task", "Agent":               return "person.2"
         case "TodoWrite":                   return "checklist"
         case "Skill":                       return "sparkles"
+        case "AskUserQuestion":             return "questionmark.bubble"
+        case "ExitPlanMode":                return "list.bullet.clipboard"
         case "LSP":                         return "chevron.left.forwardslash.chevron.right"
         default:
             return name.hasPrefix("mcp__") ? "puzzlepiece.extension" : "wrench.and.screwdriver"
@@ -343,6 +345,8 @@ extension ClaudeToolCall {
         case "WebFetch":  return "Fetch"
         case "WebSearch": return "Web search"
         case "TodoWrite": return "Update plan"
+        case "AskUserQuestion": return "Question"
+        case "ExitPlanMode":    return "Plan"
         default:
             guard name.hasPrefix("mcp__") else { return name }
             // mcp__server__tool → "tool (server)"
@@ -376,6 +380,13 @@ extension ClaudeToolCall {
             return input["skill"]?.stringValue ?? ""
         case "TodoWrite":
             return ""
+        case "AskUserQuestion":
+            return input["questions"]?.arrayValue?.first?["question"]?.stringValue ?? ""
+        case "ExitPlanMode":
+            let firstLine = (input["plan"]?.stringValue ?? "")
+                .components(separatedBy: .newlines)
+                .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+            return firstLine.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         default:
             // MCP and unknown tools: show the first scalar argument.
             guard let obj = input.objectValue else { return "" }
@@ -410,7 +421,8 @@ extension ClaudeToolCall {
             let old = edits.compactMap { $0["old_string"]?.stringValue }.joined(separator: "\n…\n")
             let new = edits.compactMap { $0["new_string"]?.stringValue }.joined(separator: "\n…\n")
             return .diff(old: old, new: new)
-        case "Read", "Glob", "Grep", "WebSearch", "TodoRead":
+        case "Read", "Glob", "Grep", "WebSearch", "TodoRead", "AskUserQuestion", "ExitPlanMode":
+            // The question and plan get their own cards; the row stays terse.
             return .none
         default:
             guard let obj = input.objectValue, !obj.isEmpty else { return .none }
