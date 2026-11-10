@@ -82,4 +82,28 @@ struct ClaudePanelSnapshotTests {
         ]
         try await render(ClaudePanel(), state: state, name: "plan-card")
     }
+
+    @Test func editReview() async throws {
+        let state = makeState()
+        let original = "import { useState } from 'react'\n\nexport function Toggle() {\n  const [on, setOn] = useState(false)\n  return <button onClick={() => setOn(!on)}>{on ? 'On' : 'Off'}</button>\n}\n"
+        let request = ClaudePermissionRequest(
+            id: "req-edit", toolUseId: "toolu-edit", toolName: "MultiEdit", displayName: "MultiEdit",
+            input: .object([
+                "file_path": .string("/w/src/Toggle.tsx"),
+                "edits": .array([
+                    .object(["old_string": .string("useState(false)"), "new_string": .string("useState(() => localStorage.dark === '1')")]),
+                    .object(["old_string": .string("{on ? 'On' : 'Off'}"), "new_string": .string("{on ? 'Dark' : 'Light'}")]),
+                ]),
+            ]),
+            reason: nil,
+            suggestions: [ClaudePermissionSuggestion(id: 0, label: "Yes, and allow all edits this session",
+                                                     raw: .object(["type": .string("setMode"), "mode": .string("acceptEdits"), "destination": .string("session")]))]
+        )
+        state.claudePendingPermissions = [request]
+        state.claudeEditReview = ClaudeEditReview(request: request, currentContent: original)
+        try await render(ClaudeEditReviewView(), state: state, name: "edit-review", size: CGSize(width: 980, height: 420))
+
+        state.claudeEditReview?.proposal += "// tweaked by me\n"
+        try await render(ClaudeEditReviewView(), state: state, name: "edit-review-modified", size: CGSize(width: 980, height: 420))
+    }
 }

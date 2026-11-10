@@ -474,6 +474,16 @@ struct ClaudePermissionRequest: Identifiable, Sendable, Equatable {
         ClaudeToolCall(id: toolUseId ?? id, name: toolName, input: input, status: .awaitingPermission)
     }
 
+    /// The same request with a different tool input — what the user
+    /// actually approved after editing the proposal or the plan.
+    func replacingInput(_ input: JSONValue) -> ClaudePermissionRequest {
+        ClaudePermissionRequest(
+            id: id, toolUseId: toolUseId, toolName: toolName, displayName: displayName,
+            input: input, reason: reason, suggestions: suggestions,
+            requiresUserInteraction: requiresUserInteraction
+        )
+    }
+
     /// `AskUserQuestion`'s questions, answered in the panel instead of approved.
     var questions: [ClaudeQuestion]? {
         guard toolName == "AskUserQuestion" else { return nil }

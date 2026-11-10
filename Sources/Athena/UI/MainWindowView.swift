@@ -235,6 +235,14 @@ struct MainWindowView: View {
 
                 EditorSplitView()
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    // Claude's edit review covers the editor only, so the
+                    // Claude panel beside it stays usable.
+                    .overlay {
+                        if appState.claudeEditReview != nil {
+                            ClaudeEditReviewView()
+                                .island()
+                        }
+                    }
 
                 if showClaude {
                     ResizeDivider(axis: .vertical, isGap: true, size: { claudeWidth }) { base, t in

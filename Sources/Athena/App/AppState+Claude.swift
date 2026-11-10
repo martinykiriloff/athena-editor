@@ -124,6 +124,7 @@ extension AppState {
         claudeAwaitingReplay = []
         claudeNextTurnNotes = []
         claudeLastSessionId = nil
+        claudeEditReview = nil
     }
 
     /// The conversation to resume when a message arrives with no process
@@ -337,14 +338,14 @@ extension AppState {
         case .allowAlways(let suggestion):
             // The CLI applies a `setMode` rule itself; the picker follows.
             if let mode = request.mode(of: suggestion) { claudePermissionMode = mode }
-        case .allowEdited where request.previewCall.isMutating:
-            let path = request.previewCall.filePath.map(ClaudeToolCall.shortPath) ?? "the file"
-            claudeNextTurnNotes.append(
-                "(Note: I changed your proposed edit to \(path) before accepting it, so the file "
-                + "holds my version rather than yours. Re-read it before editing it again.)"
-            )
         default:
             break
+        }
+
+        // Answered here or in the review: either way the review is done.
+        if claudeEditReview?.requestId == request.id {
+            claudeEditReview = nil
+            openNextClaudeEditReview()
         }
 
         let service = claudeAgentService
@@ -384,16 +385,78 @@ extension AppState {
             ?? (try? String(contentsOfFile: path, encoding: .utf8))
         guard let edited, edited != plan.text, var object = request.input.objectValue else { return request }
         object["plan"] = .string(edited)
-        return ClaudePermissionRequest(
-            id: request.id,
-            toolUseId: request.toolUseId,
-            toolName: request.toolName,
-            displayName: request.displayName,
-            input: .object(object),
-            reason: request.reason,
-            suggestions: request.suggestions,
-            requiresUserInteraction: request.requiresUserInteraction
+        return request.replacingInput(.object(object))
+    }
+
+    // MARK: - Edit review
+
+    /// Opens the side-by-side review for an edit prompt. Edits that can't be
+    /// expanded against the file as it is now keep the plain prompt only.
+    func openClaudeEditReview(for request: ClaudePermissionRequest) {
+        guard request.previewCall.isMutating, let path = request.previewCall.filePath else { return }
+        let exists = FileManager.default.fileExists(atPath: path)
+        let content = exists ? try? String(contentsOfFile: path, encoding: .utf8) : nil
+        // A file that exists but isn't UTF-8 text can't be shown as a diff.
+        if exists && content == nil { return }
+        guard let review = ClaudeEditReview(request: request, currentContent: content) else { return }
+        claudeEditReview = review
+    }
+
+    /// Hides the review; the prompt stays answerable in the panel.
+    func closeClaudeEditReview() {
+        claudeEditReview = nil
+    }
+
+    /// The next pending edit prompt, reviewed as soon as the current one is
+    /// answered — parallel edits queue up like VS Code's diff tabs.
+    private func openNextClaudeEditReview() {
+        guard claudeEditReview == nil,
+              let next = claudePendingPermissions.first(where: { $0.previewCall.isMutating })
+        else { return }
+        openClaudeEditReview(for: next)
+    }
+
+    /// Accepts the reviewed edit as it now stands. A proposal the user changed
+    /// is sent as the tool's new input, and Claude is told on the next turn
+    /// so it doesn't assume its own version landed.
+    func acceptClaudeEditReview(alwaysAllow suggestion: ClaudePermissionSuggestion?) {
+        guard let review = claudeEditReview,
+              let request = claudePendingPermissions.first(where: { $0.id == review.requestId })
+        else {
+            claudeEditReview = nil
+            return
+        }
+
+        if review.rejectsEverything {
+            resolveClaudePermission(request, decision: .deny(message: "The user reverted every change in this edit."))
+            return
+        }
+        guard review.isModified else {
+            resolveClaudePermission(request, decision: suggestion.map { .allowAlways(suggestion: $0) } ?? .allowOnce)
+            return
+        }
+
+        let input = review.updatedInput(from: request.input)
+        let path = ClaudeToolCall.shortPath(review.filePath)
+        claudeNextTurnNotes.append(
+            "(Note: I changed your proposed edit to \(path) before accepting it, so the file "
+            + "holds my version rather than yours. Re-read it before editing it again.)"
         )
+        if let suggestion {
+            resolveClaudePermission(request.replacingInput(input), decision: .allowAlways(suggestion: suggestion))
+        } else {
+            resolveClaudePermission(request, decision: .allowEdited(input: input))
+        }
+    }
+
+    func rejectClaudeEditReview(message: String?) {
+        guard let review = claudeEditReview,
+              let request = claudePendingPermissions.first(where: { $0.id == review.requestId })
+        else {
+            claudeEditReview = nil
+            return
+        }
+        resolveClaudePermission(request, decision: .deny(message: message))
     }
 
     // MARK: - Context attachments
@@ -568,6 +631,8 @@ extension AppState {
             }
             appendClaudeItem(.init(id: claudePermissionItemId(request.id), kind: .permission(request)))
             claudeStatus = "Waiting for your approval"
+            // Edits are reviewed as a diff over the editor, as in VS Code.
+            if claudeEditReview == nil { openClaudeEditReview(for: request) }
 
         case .permissionDenied(let toolUseId, let reason):
             updateClaudeToolCall(id: toolUseId) { call in

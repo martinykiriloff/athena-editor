@@ -340,6 +340,8 @@ struct ClaudePermissionCard: View {
 
     let request: ClaudePermissionRequest
     let onDecision: (ClaudePermissionDecision) -> Void
+    /// Opens the side-by-side review; set for edits that can be expanded.
+    var onReview: (() -> Void)? = nil
 
     @State private var isDenying = false
     @State private var denyMessage = ""
@@ -417,6 +419,18 @@ struct ClaudePermissionCard: View {
                     .controlSize(.small)
 
                 Spacer()
+
+                if let onReview {
+                    Button {
+                        onReview()
+                    } label: {
+                        Label("Review changes", systemImage: "rectangle.split.2x1")
+                            .font(.system(size: appState.sf(10.5)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .help("Compare side by side, edit the proposal, accept or reject per change")
+                }
             }
 
             // "Always allow" comes straight from the CLI's own rule

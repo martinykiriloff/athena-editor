@@ -247,9 +247,13 @@ struct ClaudePanel: View {
                     appState.resolveClaudePlan(request, decision: decision)
                 }
             } else {
-                ClaudePermissionCard(request: request) { decision in
-                    appState.resolveClaudePermission(request, decision: decision)
-                }
+                ClaudePermissionCard(
+                    request: request,
+                    onDecision: { decision in appState.resolveClaudePermission(request, decision: decision) },
+                    onReview: request.previewCall.isMutating
+                        ? { appState.openClaudeEditReview(for: request) }
+                        : nil
+                )
             }
 
         case .notice(let text, let level):

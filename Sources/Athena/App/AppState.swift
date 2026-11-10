@@ -367,6 +367,8 @@ final class AppState {
     /// The session id of the conversation on screen. If its process exits,
     /// the next message resumes it rather than silently starting over.
     @ObservationIgnored var claudeLastSessionId: String?
+    /// The edit prompt being reviewed side by side over the editor, if any.
+    var claudeEditReview: ClaudeEditReview?
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,
