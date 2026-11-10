@@ -17,7 +17,7 @@ extension AppState {
     ///
     /// - Parameter resuming: a prior CLI session id to continue instead of
     ///   starting a fresh conversation.
-    func startClaudeSession(resuming sessionId: String? = nil) {
+    func startClaudeSession(resuming sessionId: String? = nil, forkingAt forkPoint: String? = nil) {
         claudeEventTask?.cancel()
         claudeEventTask = nil
 
@@ -27,8 +27,11 @@ extension AppState {
             additionalDirectories: [],
             model: claudeModel,
             permissionMode: claudePermissionMode,
-            resumeSessionId: sessionId
+            resumeSessionId: sessionId,
+            forkSession: forkPoint != nil,
+            resumeAtMessageId: forkPoint
         )
+        let thinkingEnabled = claudeThinkingEnabled
 
         claudeSessionGeneration += 1
         let generation = claudeSessionGeneration
@@ -38,6 +41,10 @@ extension AppState {
             guard let self else { return }
             do {
                 let stream = try await self.claudeAgentService.start(config: config)
+                if !thinkingEnabled {
+                    let service = self.claudeAgentService
+                    Task { try? await service.setThinking(enabled: false) }
+                }
                 for await event in stream {
                     // A newer session already owns the panel's state.
                     guard generation == self.claudeSessionGeneration else { return }
@@ -112,6 +119,17 @@ extension AppState {
         claudeIsStreaming = false
         claudeStatus = ""
         claudeIsLoadingHistory = false
+        claudeContextUsage = nil
+        claudeLastAssistantUuid = nil
+        claudeAwaitingReplay = []
+        claudeNextTurnNotes = []
+        claudeLastSessionId = nil
+    }
+
+    /// The conversation to resume when a message arrives with no process
+    /// running — `nil` when the panel is empty and a fresh start is right.
+    var claudeResumableSessionId: String? {
+        claudeTimeline.isEmpty ? nil : claudeLastSessionId
     }
 
     /// Switches the active Claude account. Each account is a separate CLI
@@ -133,12 +151,58 @@ extension AppState {
     }
 
     /// Switches permission mode mid-conversation, like the CLI's Shift+Tab.
+    /// A mode the CLI refuses (Auto on a plan without it) is rolled back.
     func setClaudePermissionMode(_ mode: ClaudePermissionMode) {
         guard mode != claudePermissionMode else { return }
+        let previous = claudePermissionMode
         claudePermissionMode = mode
-        let service = claudeAgentService
-        Task { await service.setPermissionMode(mode) }
         appendClaudeNotice("Permission mode: \(mode.title).", level: mode.isDangerous ? .warning : .info)
+
+        let service = claudeAgentService
+        let generation = claudeSessionGeneration
+        Task { [weak self] in
+            do {
+                try await service.setPermissionMode(mode)
+            } catch ClaudeAgentError.notRunning {
+                // No session yet: the next launch passes the mode itself.
+            } catch {
+                guard let self, generation == self.claudeSessionGeneration,
+                      self.claudePermissionMode == mode else { return }
+                self.claudePermissionMode = previous
+                self.appendClaudeNotice(
+                    "Couldn't switch to \(mode.title): \(Self.claudeRequestFailureText(error))",
+                    level: .error
+                )
+            }
+        }
+    }
+
+    /// Cycles permission modes, like Shift+Tab in the CLI. Bypass is never
+    /// reached by cycling — it has to be picked deliberately.
+    func cycleClaudePermissionMode() {
+        let cycle = ClaudePermissionMode.allCases.filter { !$0.isDangerous }
+        let index = cycle.firstIndex(of: claudePermissionMode) ?? -1
+        setClaudePermissionMode(cycle[(index + 1) % cycle.count])
+    }
+
+    /// Turns extended thinking off or back on for this session.
+    func setClaudeThinking(_ enabled: Bool) {
+        guard enabled != claudeThinkingEnabled else { return }
+        claudeThinkingEnabled = enabled
+        let service = claudeAgentService
+        Task { try? await service.setThinking(enabled: enabled) }
+        appendClaudeNotice(enabled ? "Thinking on." : "Thinking off.", level: .info)
+    }
+
+    /// Asks the agent how full the context window is.
+    func refreshClaudeContextUsage() {
+        let service = claudeAgentService
+        let generation = claudeSessionGeneration
+        Task { [weak self] in
+            guard let usage = try? await service.contextUsage() else { return }
+            guard let self, generation == self.claudeSessionGeneration else { return }
+            self.claudeContextUsage = usage
+        }
     }
 
     /// Loads the resumable conversations for this workspace, for the panel's
@@ -212,7 +276,7 @@ extension AppState {
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
 
         if claudeSessionInfo == nil && claudeEventTask == nil {
-            startClaudeSession()
+            startClaudeSession(resuming: claudeResumableSessionId)
         }
 
         claudePendingAttachments = []
@@ -223,7 +287,14 @@ extension AppState {
             kind: .user(text: trimmed, attachments: attachments, contexts: contexts)
         ))
 
-        let payload = claudePromptPayload(text: trimmed, attachments: attachments, contexts: contexts)
+        var payload = claudePromptPayload(text: trimmed, attachments: attachments, contexts: contexts)
+        if !claudeNextTurnNotes.isEmpty {
+            payload = claudeNextTurnNotes.joined(separator: "\n") + "\n\n" + payload
+            claudeNextTurnNotes = []
+        }
+        if let itemId = claudeTimeline.last?.id {
+            claudeAwaitingReplay.append(ClaudeAwaitingReplay(itemId: itemId, payload: payload))
+        }
 
         guard !claudeIsStreaming else {
             claudeQueuedMessages.append(payload)
@@ -254,9 +325,26 @@ extension AppState {
             updateClaudeToolCall(id: toolUseId) { call in
                 switch decision {
                 case .allowOnce, .allowAlways: call.status = .running
+                case .allowEdited(let input):
+                    call.status = .running
+                    call.input = input
                 case .deny:                    call.status = .denied
                 }
             }
+        }
+
+        switch decision {
+        case .allowAlways(let suggestion):
+            // The CLI applies a `setMode` rule itself; the picker follows.
+            if let mode = request.mode(of: suggestion) { claudePermissionMode = mode }
+        case .allowEdited where request.previewCall.isMutating:
+            let path = request.previewCall.filePath.map(ClaudeToolCall.shortPath) ?? "the file"
+            claudeNextTurnNotes.append(
+                "(Note: I changed your proposed edit to \(path) before accepting it, so the file "
+                + "holds my version rather than yours. Re-read it before editing it again.)"
+            )
+        default:
+            break
         }
 
         let service = claudeAgentService
@@ -352,11 +440,32 @@ extension AppState {
 
         case .sessionInit(let info):
             claudeSessionInfo = info
+            claudeLastSessionId = info.sessionId.isEmpty ? claudeLastSessionId : info.sessionId
             claudeStatus = ""
+            // The CLI may start in another mode than asked (settings, policy).
+            if let mode = ClaudePermissionMode(cliValue: info.permissionMode), mode != claudePermissionMode {
+                claudePermissionMode = mode
+            }
+            refreshClaudeContextUsage()
 
         case .controlResponse(let requestId, let payload):
             guard requestId == "initialize" else { return }
             claudeSlashCommands = ClaudeStreamDecoder.slashCommands(fromInitializePayload: payload)
+
+        case .controlError(let requestId, let message):
+            // Awaited requests report their own failures; this is the rest.
+            guard requestId != "initialize" else { return }
+            appendClaudeNotice(message, level: .error)
+
+        case .userMessageAcknowledged(let uuid, let text):
+            guard let match = claudeAwaitingReplay.firstIndex(where: { $0.payload == text }) else { return }
+            let itemId = claudeAwaitingReplay.remove(at: match).itemId
+            guard let index = claudeTimeline.firstIndex(where: { $0.id == itemId }) else { return }
+            claudeTimeline[index].messageUuid = uuid
+            claudeTimeline[index].forkPointUuid = claudeLastAssistantUuid
+
+        case .assistantMessageStored(let uuid):
+            claudeLastAssistantUuid = uuid
 
         case .textUpdated(let blockId, let text, let parent):
             upsertClaudeTextBlock(blockId: blockId, text: text, parent: parent, isThinking: false)
@@ -503,6 +612,7 @@ extension AppState {
         claudeIsStreaming = false
         claudeStatus = ""
         reloadClaudeTouchedTabs()
+        refreshClaudeContextUsage()
 
         guard !claudeQueuedMessages.isEmpty else { return }
         let next = claudeQueuedMessages.removeFirst()
@@ -553,6 +663,15 @@ extension AppState {
         case "compacting":  return "Compacting context…"
         case "tool_use":    return "Running tools…"
         default:            return status.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    static func claudeRequestFailureText(_ error: Error) -> String {
+        switch error {
+        case ClaudeAgentError.requestFailed(let message): return message
+        case ClaudeAgentError.requestTimedOut:           return "the agent didn't answer."
+        case ClaudeAgentError.notRunning:                return "the agent isn't running."
+        default:                                         return error.localizedDescription
         }
     }
 

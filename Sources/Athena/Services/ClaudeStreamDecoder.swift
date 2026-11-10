@@ -27,6 +27,14 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     case notice(text: String, level: ClaudeNoticeLevel)
     /// The CLI answered a control request we sent (e.g. `initialize`).
     case controlResponse(requestId: String, payload: JSONValue)
+    /// The CLI refused a control request we sent.
+    case controlError(requestId: String, message: String)
+    /// `--replay-user-messages` echoed a turn we sent, with the transcript
+    /// uuid it was stored under. `text` is the turn's text, for matching.
+    case userMessageAcknowledged(uuid: String, text: String)
+    /// A main-loop assistant message was stored under `uuid` — the point a
+    /// fork of the following turn resumes at.
+    case assistantMessageStored(uuid: String)
 }
 
 // MARK: - ClaudeStreamDecoder
@@ -207,7 +215,8 @@ struct ClaudeStreamDecoder: Sendable {
     private mutating func decodeAssistantSnapshot(_ message: JSONValue) -> [ClaudeAgentEvent] {
         guard let content = message["message"]?["content"]?.arrayValue else { return [] }
         let parent = message["parent_tool_use_id"]?.stringValue
-        let uuid = message["uuid"]?.stringValue ?? UUID().uuidString
+        let storedUuid = message["uuid"]?.stringValue
+        let uuid = storedUuid ?? UUID().uuidString
         var events: [ClaudeAgentEvent] = []
 
         for (index, block) in content.enumerated() {
@@ -232,12 +241,23 @@ struct ClaudeStreamDecoder: Sendable {
                 continue
             }
         }
+        // After the content, so consumers see the message before its handle.
+        if let storedUuid, parent == nil {
+            events.append(.assistantMessageStored(uuid: storedUuid))
+        }
         return events
     }
 
     // MARK: user messages (tool results)
 
     private func decodeUserMessage(_ message: JSONValue) -> [ClaudeAgentEvent] {
+        if message["isReplay"]?.boolValue == true {
+            guard let uuid = message["uuid"]?.stringValue else { return [] }
+            let content = message["message"]?["content"]
+            let text = content?.stringValue
+                ?? (content?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+            return [.userMessageAcknowledged(uuid: uuid, text: text)]
+        }
         guard let content = message["message"]?["content"]?.arrayValue else { return [] }
         return content.compactMap { block in
             guard block["type"]?.stringValue == "tool_result",
@@ -287,13 +307,18 @@ struct ClaudeStreamDecoder: Sendable {
             displayName: request["display_name"]?.stringValue ?? toolName,
             input: request["input"] ?? .object([:]),
             reason: request["decision_reason"]?.stringValue,
-            suggestions: suggestions
+            suggestions: suggestions,
+            requiresUserInteraction: request["requires_user_interaction"]?.boolValue ?? false
         ))]
     }
 
     private func decodeControlResponse(_ message: JSONValue) -> [ClaudeAgentEvent] {
         guard let response = message["response"],
               let requestId = response["request_id"]?.stringValue else { return [] }
+        if response["subtype"]?.stringValue == "error" {
+            let text = response["error"]?.stringValue ?? "The agent refused the request."
+            return [.controlError(requestId: requestId, message: text)]
+        }
         return [.controlResponse(requestId: requestId, payload: response["response"] ?? .object([:]))]
     }
 
@@ -314,8 +339,12 @@ struct ClaudeStreamDecoder: Sendable {
            let first = dirs.first?.stringValue {
             return "Always allow access to \(ClaudeToolCall.shortPath(first))"
         }
-        if suggestion["mode"]?.stringValue != nil {
-            return "Switch to \(suggestion["mode"]?.stringValue ?? "") mode"
+        if suggestion["type"]?.stringValue == "setMode",
+           let raw = suggestion["mode"]?.stringValue {
+            guard let mode = ClaudePermissionMode(cliValue: raw) else { return "Switch to \(raw) mode" }
+            return mode == .acceptEdits
+                ? "Yes, and allow all edits this session"
+                : "Yes, and switch to \(mode.title) mode"
         }
         return "\(verb) \(toolName)"
     }

@@ -16,6 +16,12 @@ struct ClaudeAgentConfig: Sendable {
     var permissionMode: ClaudePermissionMode = .normal
     /// Resume an earlier conversation instead of starting fresh.
     var resumeSessionId: String?
+    /// With `resumeSessionId`: continue under a new session id, leaving the
+    /// original conversation untouched (`--fork-session`).
+    var forkSession: Bool = false
+    /// With `resumeSessionId`: drop everything after this message
+    /// (`--resume-session-at`) — the fork point of "fork from here".
+    var resumeAtMessageId: String?
 }
 
 // MARK: - Errors
@@ -24,6 +30,10 @@ enum ClaudeAgentError: Error, Sendable {
     case binaryNotFound(String)
     case launchFailed(String)
     case notRunning
+    /// The CLI answered a control request with an error.
+    case requestFailed(String)
+    /// The CLI did not answer a control request in time.
+    case requestTimedOut(String)
 }
 
 // MARK: - ClaudeAgentService
@@ -54,6 +64,9 @@ actor ClaudeAgentService {
 
     /// True between a successful `start(...)` and the process exiting.
     private(set) var isRunning = false
+
+    /// Control requests awaiting their `control_response`, by request id.
+    private var pendingRequests: [String: CheckedContinuation<JSONValue, Error>] = [:]
 
     // MARK: - Lifecycle
 
@@ -151,6 +164,7 @@ actor ClaudeAgentService {
 
     /// Terminates the child process and finishes the event stream.
     func stop() {
+        failPendingRequests(ClaudeAgentError.notRunning)
         pumpTask?.cancel()
         pumpTask = nil
         if let process, process.isRunning {
@@ -182,13 +196,25 @@ actor ClaudeAgentService {
 
         switch decision {
         case .allowOnce:
-            payload = ["behavior": "allow", "updatedInput": request.input.foundationObject]
+            payload = [
+                "behavior": "allow",
+                "updatedInput": request.input.foundationObject,
+                "decisionClassification": "user_temporary",
+            ]
 
         case .allowAlways(let suggestion):
             payload = [
                 "behavior": "allow",
                 "updatedInput": request.input.foundationObject,
                 "updatedPermissions": [suggestion.raw.foundationObject],
+                "decisionClassification": "user_permanent",
+            ]
+
+        case .allowEdited(let input):
+            payload = [
+                "behavior": "allow",
+                "updatedInput": input.foundationObject,
+                "decisionClassification": "user_temporary",
             ]
 
         case .deny(let message):
@@ -196,6 +222,7 @@ actor ClaudeAgentService {
                 "behavior": "deny",
                 "message": message ?? "The user declined this tool call.",
                 "interrupt": false,
+                "decisionClassification": "user_reject",
             ]
         }
 
@@ -220,8 +247,87 @@ actor ClaudeAgentService {
     }
 
     /// Switches permission mode without restarting the conversation.
-    func setPermissionMode(_ mode: ClaudePermissionMode) {
-        sendControlRequest(subtype: "set_permission_mode", fields: ["mode": mode.cliValue])
+    /// Throws when the CLI refuses the mode (e.g. Auto isn't available).
+    func setPermissionMode(_ mode: ClaudePermissionMode) async throws {
+        _ = try await request(subtype: "set_permission_mode", fields: ["mode": mode.cliValue])
+    }
+
+    /// Turns extended thinking off (`0`) or back to the model default (`nil`).
+    func setThinking(enabled: Bool) async throws {
+        _ = try await request(
+            subtype: "set_max_thinking_tokens",
+            fields: ["max_thinking_tokens": enabled ? NSNull() : 0]
+        )
+    }
+
+    /// How full the context window is right now.
+    func contextUsage() async throws -> ClaudeContextUsage? {
+        ClaudeContextUsage(json: try await request(subtype: "get_context_usage", fields: [:]))
+    }
+
+    /// Restores files to their state before the user message `uuid`. With
+    /// `dryRun`, only reports what would change.
+    func rewindFiles(toBefore uuid: String, dryRun: Bool) async throws -> ClaudeRewindResult {
+        let response = try await request(
+            subtype: "rewind_files",
+            fields: ["user_message_id": uuid, "dry_run": dryRun]
+        )
+        return ClaudeRewindResult(json: response)
+    }
+
+    // MARK: - Private: request/response
+
+    /// How long a control request may go unanswered — a CLI too old to know
+    /// the subtype may never reply at all.
+    private static let requestTimeout: Duration = .seconds(20)
+
+    /// Sends a control request and waits for its `control_response`.
+    private func request(subtype: String, fields: [String: Any]) async throws -> JSONValue {
+        guard stdinHandle != nil else { throw ClaudeAgentError.notRunning }
+        controlRequestCounter += 1
+        let requestId = "athena-req-\(controlRequestCounter)"
+
+        let timeout = Task { [weak self] in
+            let clock = ContinuousClock()
+            try? await clock.sleep(until: clock.now + Self.requestTimeout)
+            guard !Task.isCancelled else { return }
+            await self?.failRequest(requestId, ClaudeAgentError.requestTimedOut(subtype))
+        }
+        defer { timeout.cancel() }
+
+        // The continuation is registered before the write, both inside this
+        // one actor turn, so a fast reply can't arrive unregistered.
+        return try await withCheckedThrowingContinuation { continuation in
+            pendingRequests[requestId] = continuation
+            sendControlRequest(subtype: subtype, fields: fields, requestId: requestId)
+        }
+    }
+
+    private func failRequest(_ requestId: String, _ error: Error) {
+        pendingRequests.removeValue(forKey: requestId)?.resume(throwing: error)
+    }
+
+    private func failPendingRequests(_ error: Error) {
+        let pending = pendingRequests
+        pendingRequests = [:]
+        for continuation in pending.values { continuation.resume(throwing: error) }
+    }
+
+    /// Routes a control reply to the request awaiting it. Returns `false` for
+    /// replies nobody is awaiting (e.g. `initialize`), which go to the panel.
+    private func resolvePendingRequest(_ event: ClaudeAgentEvent) -> Bool {
+        switch event {
+        case .controlResponse(let requestId, let payload):
+            guard let continuation = pendingRequests.removeValue(forKey: requestId) else { return false }
+            continuation.resume(returning: payload)
+            return true
+        case .controlError(let requestId, let message):
+            guard let continuation = pendingRequests.removeValue(forKey: requestId) else { return false }
+            continuation.resume(throwing: ClaudeAgentError.requestFailed(message))
+            return true
+        default:
+            return false
+        }
     }
 
     // MARK: - Private: stream handling
@@ -230,7 +336,9 @@ actor ClaudeAgentService {
         guard generation == self.generation else { return }
         let events = decoder.decode(line: line)
         guard !events.isEmpty else { return }
-        for event in events { continuation?.yield(event) }
+        for event in events where !resolvePendingRequest(event) {
+            continuation?.yield(event)
+        }
     }
 
     /// Called once the child's stdout closes. Surfaces stderr only when the
@@ -239,6 +347,7 @@ actor ClaudeAgentService {
         guard generation == self.generation else { return }
         let status = process?.terminationStatus ?? 0
         isRunning = false
+        failPendingRequests(ClaudeAgentError.notRunning)
 
         if status != 0 {
             let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -281,6 +390,7 @@ actor ClaudeAgentService {
             try handle.write(contentsOf: data)
         } catch {
             isRunning = false
+            failPendingRequests(ClaudeAgentError.notRunning)
             continuation?.yield(.notice(text: "Lost connection to the Claude agent.", level: .error))
         }
     }
@@ -325,6 +435,9 @@ actor ClaudeAgentService {
             "--permission-prompts", "host",
             "--permission-prompt-tool", "stdio",
             "--permission-mode", config.permissionMode.cliValue,
+            // Echo each user turn with its transcript uuid — the handle
+            // `rewind_files` and `--resume-session-at` take.
+            "--replay-user-messages",
         ]
 
         if let alias = config.model.alias {
@@ -332,6 +445,10 @@ actor ClaudeAgentService {
         }
         if let resume = config.resumeSessionId, !resume.isEmpty {
             args += ["--resume", resume]
+            if config.forkSession { args.append("--fork-session") }
+            if let at = config.resumeAtMessageId, !at.isEmpty {
+                args += ["--resume-session-at", at]
+            }
         }
         let extraDirs = config.additionalDirectories.map(\.path)
         if !extraDirs.isEmpty {
@@ -352,6 +469,9 @@ actor ClaudeAgentService {
         }
         // Identify Athena in the CLI's telemetry/user-agent surface.
         env["CLAUDE_CODE_ENTRYPOINT"] = "athena"
+        // SDK sessions only snapshot files before edits when asked; those
+        // snapshots are what "Rewind code to here" restores.
+        env["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"] = "1"
         return env
     }
 }

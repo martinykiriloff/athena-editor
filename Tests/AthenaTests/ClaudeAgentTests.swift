@@ -292,6 +292,119 @@ struct ClaudePermissionTests {
         #expect(toolUseId == "toolu_01")
         #expect(reason.contains("/etc/hosts"))
     }
+
+    /// Captured from 2.1.311: `AskUserQuestion` arrives as a permission
+    /// request flagged for user interaction, and is answered by echoing the
+    /// input back with an `answers` map.
+    @Test func parsesAskUserQuestionAndBuildsTheAnswer() {
+        let line = #"{"type":"control_request","request_id":"ab7efe93","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","display_name":"AskUserQuestion","input":{"questions":[{"question":"Which colour do you prefer?","header":"Colour","options":[{"label":"Red","description":"Choose red"},{"label":"Blue","description":"Choose blue"}],"multiSelect":false}]},"tool_use_id":"toolu_016h","requires_user_interaction":true}}"#
+        var decoder = ClaudeStreamDecoder()
+        guard case .permissionRequest(let request)? = decoder.decode(line: line).first else {
+            Issue.record("expected permissionRequest")
+            return
+        }
+        #expect(request.requiresUserInteraction)
+        let questions = request.questions ?? []
+        #expect(questions.count == 1)
+        #expect(questions.first?.header == "Colour")
+        #expect(questions.first?.options.map(\.label) == ["Red", "Blue"])
+        #expect(questions.first?.multiSelect == false)
+
+        let answered = ClaudeQuestion.answeredInput(request.input, answers: ["Which colour do you prefer?": "Blue"])
+        #expect(answered["answers"]?["Which colour do you prefer?"]?.stringValue == "Blue")
+        #expect(answered["questions"]?.arrayValue?.count == 1)
+    }
+
+    /// Captured from 2.1.311 in plan mode.
+    @Test func parsesThePlanFromExitPlanMode() {
+        let line = ##"{"type":"control_request","request_id":"0f7f","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","display_name":"ExitPlanMode","input":{"plan":"# Plan\n1. Do it","planFilePath":"/Users/dev/.claude/plans/rosy-sparrow.md"},"tool_use_id":"toolu_012A","requires_user_interaction":true}}"##
+        var decoder = ClaudeStreamDecoder()
+        guard case .permissionRequest(let request)? = decoder.decode(line: line).first else {
+            Issue.record("expected permissionRequest")
+            return
+        }
+        #expect(request.plan?.text == "# Plan\n1. Do it")
+        #expect(request.plan?.filePath == "/Users/dev/.claude/plans/rosy-sparrow.md")
+        #expect(request.questions == nil)
+    }
+
+    /// Edit prompts carry a `setMode` suggestion; accepting it switches the
+    /// session to auto-accept edits, so the picker must follow.
+    @Test func recognisesTheSetModeSuggestion() {
+        let line = #"{"type":"control_request","request_id":"1628","request":{"subtype":"can_use_tool","tool_name":"Edit","display_name":"Edit","input":{"file_path":"/w/a.txt","old_string":"two","new_string":"2","replace_all":false},"description":"a.txt","permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}],"tool_use_id":"toolu_01NH"}}"#
+        var decoder = ClaudeStreamDecoder()
+        guard case .permissionRequest(let request)? = decoder.decode(line: line).first,
+              let suggestion = request.suggestions.first else {
+            Issue.record("expected a permissionRequest with a suggestion")
+            return
+        }
+        #expect(suggestion.label == "Yes, and allow all edits this session")
+        #expect(request.mode(of: suggestion) == .acceptEdits)
+        #expect(!request.requiresUserInteraction)
+    }
+}
+
+// MARK: - Checkpoint handles
+
+@Suite("Claude message uuids and control replies")
+struct ClaudeMessageUuidTests {
+
+    /// `--replay-user-messages` echoes each turn with its transcript uuid.
+    @Test func acknowledgesReplayedUserMessages() {
+        let line = #"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Remember APPLE."}]},"session_id":"e78e","parent_tool_use_id":null,"uuid":"719ee2ba","timestamp":"2026-11-10T21:21:26.669Z","isReplay":true}"#
+        var decoder = ClaudeStreamDecoder()
+        #expect(decoder.decode(line: line) == [.userMessageAcknowledged(uuid: "719ee2ba", text: "Remember APPLE.")])
+    }
+
+    /// Tool results share the `user` type but are never replays.
+    @Test func toolResultsAreNotAcknowledgements() {
+        let line = #"{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"ok"}]},"uuid":"f7cc"}"#
+        var decoder = ClaudeStreamDecoder()
+        #expect(decoder.decode(line: line) == [.toolResult(id: "toolu_01", text: "ok", isError: false)])
+    }
+
+    /// Main-loop assistant messages report their uuid (a fork point);
+    /// subagent ones don't, since a fork can't resume inside a subagent.
+    @Test func reportsMainLoopAssistantUuids() {
+        let main = #"{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"OK"}]},"parent_tool_use_id":null,"uuid":"7f00a5bf"}"#
+        let sub = #"{"type":"assistant","message":{"id":"msg_2","content":[{"type":"text","text":"x"}]},"parent_tool_use_id":"toolu_9","uuid":"aaaa"}"#
+        var decoder = ClaudeStreamDecoder()
+        #expect(decoder.decode(line: main).last == .assistantMessageStored(uuid: "7f00a5bf"))
+        #expect(!decoder.decode(line: sub).contains(.assistantMessageStored(uuid: "aaaa")))
+    }
+
+    @Test func surfacesControlErrors() {
+        let line = #"{"type":"control_response","response":{"subtype":"error","request_id":"athena-req-3","error":"Auto mode is not available"}}"#
+        var decoder = ClaudeStreamDecoder()
+        #expect(decoder.decode(line: line) == [.controlError(requestId: "athena-req-3", message: "Auto mode is not available")])
+    }
+
+    /// Shapes captured from 2.1.311's `get_context_usage` and `rewind_files`.
+    @Test func parsesContextUsageAndRewindReplies() throws {
+        let usage = try #require(ClaudeContextUsage(json: .object([
+            "totalTokens": .number(52133), "maxTokens": .number(1_000_000), "percentage": .number(5),
+            "categories": .array([.object(["name": .string("Messages"), "tokens": .number(22256), "kind": .string("used")])]),
+        ])))
+        #expect(usage.totalTokens == 52133)
+        #expect(abs(usage.fraction - 0.052133) < 0.0001)
+        #expect(usage.categories.first?.name == "Messages")
+
+        let dryRun = ClaudeRewindResult(json: .object([
+            "canRewind": .bool(true), "filesChanged": .array([.string("/w/a.txt")]),
+            "insertions": .number(1), "deletions": .number(1),
+        ]))
+        #expect(dryRun.canRewind)
+        #expect(dryRun.filesChanged == ["/w/a.txt"])
+        #expect(dryRun.insertions == 1 && dryRun.deletions == 1)
+    }
+
+    @Test func permissionModesRoundTripTheirCLIValues() {
+        for mode in ClaudePermissionMode.allCases {
+            #expect(ClaudePermissionMode(cliValue: mode.cliValue) == mode)
+        }
+        #expect(ClaudePermissionMode(cliValue: "manual") == .normal)
+        #expect(ClaudePermissionMode(cliValue: "dontAsk") == nil)
+    }
 }
 
 // MARK: - Turn results
@@ -459,6 +572,29 @@ struct ClaudeAgentLaunchTests {
             for: ClaudeAgentConfig(), extraPaths: ["/opt/tools/bin"]
         )
         #expect(env["PATH"]?.hasPrefix("/opt/tools/bin:") == true)
+    }
+
+
+    /// Rewind needs every user turn echoed with its uuid, and the CLI only
+    /// snapshots files in SDK sessions when asked to.
+    @Test func enablesCheckpointsAndReplayedMessages() {
+        #expect(ClaudeAgentService.arguments(for: ClaudeAgentConfig()).contains("--replay-user-messages"))
+        let env = ClaudeAgentService.environment(for: ClaudeAgentConfig(), extraPaths: [])
+        #expect(env["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"] == "1")
+    }
+
+    /// "Fork from here" = resume under a new id, cut at the fork point.
+    @Test func forksOnlyWhenResuming() {
+        var config = ClaudeAgentConfig()
+        config.forkSession = true
+        config.resumeAtMessageId = "7f00a5bf"
+        #expect(!ClaudeAgentService.arguments(for: config).contains("--fork-session"))
+
+        config.resumeSessionId = "e78e"
+        let args = ClaudeAgentService.arguments(for: config)
+        #expect(argument(args, after: "--resume") == "e78e")
+        #expect(args.contains("--fork-session"))
+        #expect(argument(args, after: "--resume-session-at") == "7f00a5bf")
     }
 
     private func argument(_ args: [String], after flag: String) -> String? {
@@ -699,6 +835,60 @@ struct ClaudeLiveAgentTests {
         // The session process must survive an interrupt — Stop ends the turn,
         // not the conversation.
         #expect(events.contains { if case .sessionInit = $0 { return true }; return false })
+    }
+
+    /// Checkpoints end to end: an edit made in this session is undone by
+    /// `rewind_files` at the uuid the CLI echoed for the turn that made it.
+    @Test func rewindsFilesToBeforeATurn() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "athena-claude-rewind-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "a.txt")
+        try "one\ntwo\nthree\n".write(to: file, atomically: true, encoding: .utf8)
+
+        var config = makeConfig()
+        config.workingDirectory = directory
+        config.permissionMode = .acceptEdits
+
+        let service = ClaudeAgentService()
+        let stream = try await service.start(config: config)
+        let prompt = "Use the Edit tool to replace the line 'two' with '2' in a.txt. No other changes."
+        await service.send(text: prompt)
+
+        // Read the stream on the side so the service can be asked things
+        // while the session is still alive.
+        let collector = Task { () -> [ClaudeAgentEvent] in
+            var events: [ClaudeAgentEvent] = []
+            for await event in stream {
+                events.append(event)
+                if case .turnResult = event { break }
+            }
+            return events
+        }
+        let events = await collector.value
+        defer { Task { await service.stop() } }
+
+        let uuid = events.compactMap { event -> String? in
+            guard case .userMessageAcknowledged(let uuid, let text) = event, text == prompt else { return nil }
+            return uuid
+        }.first
+        let turnUuid = try #require(uuid, "the turn was never echoed with a uuid")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "one\n2\nthree\n")
+
+        let preview = try await service.rewindFiles(toBefore: turnUuid, dryRun: true)
+        #expect(preview.canRewind)
+        #expect(preview.filesChanged.contains { $0.hasSuffix("/a.txt") })
+
+        let done = try await service.rewindFiles(toBefore: turnUuid, dryRun: false)
+        #expect(done.canRewind)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "one\ntwo\nthree\n")
+
+        let usage = try await service.contextUsage()
+        #expect((usage?.maxTokens ?? 0) > 0)
+        #expect((usage?.totalTokens ?? 0) > 0)
     }
 }
 

@@ -126,11 +126,13 @@ enum JSONValue: Sendable, Equatable, Codable {
 // MARK: - Permission mode
 
 /// Mirrors the CLI's `--permission-mode`. `normal` is the CLI's `default`,
-/// renamed because `default` is a Swift keyword.
+/// renamed because `default` is a Swift keyword. Declared in the order the
+/// VS Code extension lists them in its mode picker.
 enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable {
+    case auto
     case normal
-    case acceptEdits
     case plan
+    case acceptEdits
     case bypassPermissions
 
     var id: String { rawValue }
@@ -139,6 +141,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
     /// `set_permission_mode` control request.
     var cliValue: String {
         switch self {
+        case .auto:              return "auto"
         case .normal:            return "default"
         case .acceptEdits:       return "acceptEdits"
         case .plan:              return "plan"
@@ -146,18 +149,32 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
         }
     }
 
+    /// Maps a mode the CLI reports (`init`, `setMode` suggestions) back.
+    init?(cliValue: String) {
+        switch cliValue {
+        case "auto":                   self = .auto
+        case "default", "manual":      self = .normal
+        case "acceptEdits":            self = .acceptEdits
+        case "plan":                   self = .plan
+        case "bypassPermissions":      self = .bypassPermissions
+        default:                       return nil
+        }
+    }
+
     var title: String {
         switch self {
-        case .normal:            return "Ask permission"
-        case .acceptEdits:       return "Accept edits"
-        case .plan:              return "Plan mode"
+        case .auto:              return "Auto"
+        case .normal:            return "Manual"
+        case .acceptEdits:       return "Edit automatically"
+        case .plan:              return "Plan"
         case .bypassPermissions: return "Bypass permissions"
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .normal:            return "Ask"
+        case .auto:              return "Auto"
+        case .normal:            return "Manual"
         case .acceptEdits:       return "Auto-edit"
         case .plan:              return "Plan"
         case .bypassPermissions: return "Bypass"
@@ -166,6 +183,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
 
     var icon: String {
         switch self {
+        case .auto:              return "wand.and.sparkles"
         case .normal:            return "hand.raised"
         case .acceptEdits:       return "square.and.pencil"
         case .plan:              return "list.bullet.clipboard"
@@ -176,7 +194,8 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
     /// One-line explanation shown under the title in the mode picker.
     var detail: String {
         switch self {
-        case .normal:            return "Ask before edits and commands"
+        case .auto:              return "A classifier approves safe actions for you"
+        case .normal:            return "Ask before edits and most commands"
         case .acceptEdits:       return "Apply file edits without asking"
         case .plan:              return "Research and plan — no changes"
         case .bypassPermissions: return "Run everything without asking"
@@ -434,11 +453,83 @@ struct ClaudePermissionRequest: Identifiable, Sendable, Equatable {
     let reason: String?
     /// Rule updates the CLI offers, powering "always allow" buttons.
     let suggestions: [ClaudePermissionSuggestion]
+    /// The CLI's own flag for tools that are questions to the user rather
+    /// than actions to approve (`AskUserQuestion`, `ExitPlanMode`).
+    var requiresUserInteraction: Bool = false
 
     /// A synthetic tool call so the prompt can reuse the tool row rendering.
     var previewCall: ClaudeToolCall {
         ClaudeToolCall(id: toolUseId ?? id, name: toolName, input: input, status: .awaitingPermission)
     }
+
+    /// `AskUserQuestion`'s questions, answered in the panel instead of approved.
+    var questions: [ClaudeQuestion]? {
+        guard toolName == "AskUserQuestion" else { return nil }
+        let parsed = (input["questions"]?.arrayValue ?? []).compactMap(ClaudeQuestion.init(json:))
+        return parsed.isEmpty ? nil : parsed
+    }
+
+    /// `ExitPlanMode`'s plan, reviewed in the panel instead of approved.
+    var plan: ClaudePlanProposal? {
+        guard toolName == "ExitPlanMode" else { return nil }
+        return ClaudePlanProposal(
+            text: input["plan"]?.stringValue ?? "",
+            filePath: input["planFilePath"]?.stringValue
+        )
+    }
+
+    /// The `setMode` suggestion the CLI attaches to edit prompts — accepting
+    /// it switches the session to that mode, so the panel must follow.
+    func mode(of suggestion: ClaudePermissionSuggestion) -> ClaudePermissionMode? {
+        guard suggestion.raw["type"]?.stringValue == "setMode",
+              let mode = suggestion.raw["mode"]?.stringValue else { return nil }
+        return ClaudePermissionMode(cliValue: mode)
+    }
+}
+
+// MARK: - Questions and plans
+
+/// One question from `AskUserQuestion`.
+struct ClaudeQuestion: Identifiable, Sendable, Equatable {
+    struct Option: Identifiable, Sendable, Equatable {
+        let label: String
+        let description: String
+        var id: String { label }
+    }
+
+    let question: String
+    let header: String
+    let options: [Option]
+    let multiSelect: Bool
+
+    var id: String { question }
+
+    init?(json: JSONValue) {
+        guard let question = json["question"]?.stringValue, !question.isEmpty else { return nil }
+        self.question = question
+        self.header = json["header"]?.stringValue ?? ""
+        self.multiSelect = json["multiSelect"]?.boolValue ?? false
+        self.options = (json["options"]?.arrayValue ?? []).compactMap { option in
+            guard let label = option["label"]?.stringValue else { return nil }
+            return Option(label: label, description: option["description"]?.stringValue ?? "")
+        }
+    }
+
+    /// The `updatedInput` answering every question: the original input plus
+    /// an `answers` map from question text to the chosen label(s). Several
+    /// labels for a multi-select question are joined with ", ".
+    static func answeredInput(_ input: JSONValue, answers: [String: String]) -> JSONValue {
+        var object = input.objectValue ?? [:]
+        object["answers"] = .object(answers.mapValues(JSONValue.string))
+        return .object(object)
+    }
+}
+
+/// The plan `ExitPlanMode` asks the user to approve.
+struct ClaudePlanProposal: Sendable, Equatable {
+    let text: String
+    /// Where the CLI saved the plan (`~/.claude/plans/…`), when it did.
+    let filePath: String?
 }
 
 struct ClaudePermissionSuggestion: Identifiable, Sendable, Equatable {
@@ -452,6 +543,9 @@ struct ClaudePermissionSuggestion: Identifiable, Sendable, Equatable {
 enum ClaudePermissionDecision: Sendable, Equatable {
     case allowOnce
     case allowAlways(suggestion: ClaudePermissionSuggestion)
+    /// Allow with the tool input replaced — an edit the user changed before
+    /// accepting, or `AskUserQuestion` with its answers filled in.
+    case allowEdited(input: JSONValue)
     case deny(message: String?)
 }
 
@@ -523,6 +617,75 @@ struct ClaudeTurnResult: Sendable, Equatable {
 
     /// Everything the model had to read this turn.
     var totalInputTokens: Int { inputTokens + cacheReadTokens + cacheCreationTokens }
+}
+
+// MARK: - Context usage
+
+/// The `get_context_usage` answer: how full the context window is.
+struct ClaudeContextUsage: Sendable, Equatable {
+    struct Category: Identifiable, Sendable, Equatable {
+        let name: String
+        let tokens: Int
+        /// `used`, `deferred`, `buffer` or `free`.
+        let kind: String
+        var id: String { name }
+    }
+
+    var totalTokens: Int
+    var maxTokens: Int
+    var categories: [Category]
+
+    var fraction: Double {
+        maxTokens > 0 ? min(1, Double(totalTokens) / Double(maxTokens)) : 0
+    }
+
+    init(totalTokens: Int, maxTokens: Int, categories: [Category] = []) {
+        self.totalTokens = totalTokens
+        self.maxTokens = maxTokens
+        self.categories = categories
+    }
+
+    init?(json: JSONValue) {
+        guard let total = json["totalTokens"]?.intValue,
+              let max = json["maxTokens"]?.intValue else { return nil }
+        self.totalTokens = total
+        self.maxTokens = max
+        self.categories = (json["categories"]?.arrayValue ?? []).compactMap { entry in
+            guard let name = entry["name"]?.stringValue else { return nil }
+            return Category(
+                name: name,
+                tokens: entry["tokens"]?.intValue ?? 0,
+                kind: entry["kind"]?.stringValue ?? "used"
+            )
+        }
+    }
+}
+
+// MARK: - Checkpoints
+
+/// A sent turn waiting for `--replay-user-messages` to report its uuid.
+/// Matched by payload text, so a turn the CLI never echoes (it consumed it
+/// as a command) can't shift every later uuid onto the wrong row.
+struct ClaudeAwaitingReplay: Sendable, Equatable {
+    let itemId: String
+    let payload: String
+}
+
+/// The `rewind_files` answer. A dry run reports what would change.
+struct ClaudeRewindResult: Sendable, Equatable {
+    var canRewind: Bool
+    var error: String?
+    var filesChanged: [String]
+    var insertions: Int
+    var deletions: Int
+
+    init(json: JSONValue) {
+        canRewind    = json["canRewind"]?.boolValue ?? false
+        error        = json["error"]?.stringValue
+        filesChanged = (json["filesChanged"]?.arrayValue ?? []).compactMap(\.stringValue)
+        insertions   = json["insertions"]?.intValue ?? 0
+        deletions    = json["deletions"]?.intValue ?? 0
+    }
 }
 
 // MARK: - Context references
@@ -598,6 +761,13 @@ struct ClaudeTimelineItem: Identifiable, Sendable, Equatable {
     var kind: Kind
     /// Non-nil when the row came from a subagent's nested loop.
     var parentToolUseId: String?
+    /// For user rows: the transcript uuid of this message — what
+    /// `rewind_files` takes to restore files to before this turn.
+    var messageUuid: String?
+    /// For user rows: the last assistant message before this one. Resuming
+    /// at it (`--resume-session-at`) forks the conversation from here.
+    /// `nil` on the first turn — forking there is a fresh conversation.
+    var forkPointUuid: String?
 
     var isFromSubagent: Bool { parentToolUseId != nil }
 

@@ -352,6 +352,21 @@ final class AppState {
     /// two rapid starts otherwise let the older task clear the newer one's
     /// session info as its stream finishes.
     @ObservationIgnored var claudeSessionGeneration: Int = 0
+    /// How full the context window is, refreshed after every turn.
+    var claudeContextUsage: ClaudeContextUsage?
+    /// Extended thinking on (model default) or off, like VS Code's switch.
+    var claudeThinkingEnabled: Bool = true
+    /// The most recent main-loop assistant message — the fork point of the
+    /// next turn sent.
+    @ObservationIgnored var claudeLastAssistantUuid: String?
+    /// Turns sent but not yet echoed back with their transcript uuid.
+    @ObservationIgnored var claudeAwaitingReplay: [ClaudeAwaitingReplay] = []
+    /// Notes prepended to the next turn — e.g. that the user changed a
+    /// proposed edit, which Claude would otherwise assume landed as written.
+    @ObservationIgnored var claudeNextTurnNotes: [String] = []
+    /// The session id of the conversation on screen. If its process exits,
+    /// the next message resumes it rather than silently starting over.
+    @ObservationIgnored var claudeLastSessionId: String?
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,
