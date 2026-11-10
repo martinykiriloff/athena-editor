@@ -50,6 +50,13 @@ struct ClaudePanel: View {
                 appState.startClaudeSession()
             }
         }
+        // A forked turn comes back to the composer to be re-asked.
+        .onChange(of: appState.claudeComposerDraft, initial: true) { _, draft in
+            guard let draft else { return }
+            inputText = draft
+            appState.claudeComposerDraft = nil
+            inputFocused = true
+        }
     }
 
     // MARK: - Header
@@ -220,7 +227,7 @@ struct ClaudePanel: View {
     private func row(for item: ClaudeTimelineItem) -> some View {
         switch item.kind {
         case .user(let text, let attachments, let contexts):
-            UserTurnRow(text: text, attachments: attachments, contexts: contexts)
+            UserTurnRow(item: item, text: text, attachments: attachments, contexts: contexts)
 
         case .assistant(let text, let isStreaming):
             AssistantTextRow(text: text, isStreaming: isStreaming)
@@ -806,11 +813,127 @@ private struct CompletionList: View {
 private struct UserTurnRow: View {
     @Environment(AppState.self) private var appState
 
+    let item: ClaudeTimelineItem
     let text: String
     let attachments: [ClaudeAttachment]
     let contexts: [ClaudeContextRef]
 
+    @State private var isHovered = false
+    @State private var pendingRewind: RewindPrompt?
+
+    /// A rewind awaiting confirmation, with the dry run's numbers.
+    private struct RewindPrompt: Identifiable {
+        let forks: Bool
+        let preview: ClaudeRewindResult
+        var id: Bool { forks }
+    }
+
     var body: some View {
+        bubble
+            .overlay(alignment: .topTrailing) {
+                if isHovered && canUseCheckpoints {
+                    checkpointMenu
+                        .padding(.top, appState.sf(6))
+                        .padding(.trailing, appState.sf(16))
+                }
+            }
+            .onHover { isHovered = $0 }
+            .confirmationDialog(
+                rewindTitle,
+                isPresented: Binding(get: { pendingRewind != nil }, set: { if !$0 { pendingRewind = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingRewind
+            ) { prompt in
+                Button(prompt.forks ? "Fork and rewind code" : "Rewind code", role: .destructive) {
+                    let itemId = item.id
+                    Task {
+                        if prompt.forks {
+                            await appState.forkClaudeConversation(from: itemId, rewindingCode: true)
+                        } else {
+                            await appState.rewindClaudeCode(toBefore: itemId)
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { prompt in
+                Text(rewindMessage(prompt.preview))
+            }
+    }
+
+    // MARK: Checkpoints
+
+    /// Checkpoints need an idle, running agent and a message the CLI knows.
+    private var canUseCheckpoints: Bool {
+        !appState.claudeIsStreaming && appState.claudeEventTask != nil
+            && (item.messageUuid != nil || appState.claudeTimeline.first?.id == item.id)
+    }
+
+    private var checkpointMenu: some View {
+        Menu {
+            Button {
+                let itemId = item.id
+                Task { await appState.forkClaudeConversation(from: itemId, rewindingCode: false) }
+            } label: {
+                Label("Fork conversation from here", systemImage: "arrow.triangle.branch")
+            }
+            .help("Start a new branch from this message, keeping all code changes")
+
+            Button {
+                confirmRewind(forks: false)
+            } label: {
+                Label("Rewind code to here", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(item.messageUuid == nil)
+
+            Button {
+                confirmRewind(forks: true)
+            } label: {
+                Label("Fork conversation and rewind code", systemImage: "arrow.uturn.backward.circle")
+            }
+            .disabled(item.messageUuid == nil)
+        } label: {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: appState.sf(10), weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Rewind or fork from this message")
+    }
+
+    private func confirmRewind(forks: Bool) {
+        let itemId = item.id
+        Task {
+            switch await appState.previewClaudeRewind(itemId) {
+            case .success(let preview) where preview.canRewind:
+                pendingRewind = RewindPrompt(forks: forks, preview: preview)
+            case .success(let preview):
+                appState.appendClaudeNotice("Can't rewind: \(preview.error ?? "no checkpoint for this message.")", level: .warning)
+            case .failure(let error):
+                appState.appendClaudeNotice("Can't rewind: \(AppState.claudeRequestFailureText(error))", level: .warning)
+            }
+        }
+    }
+
+    private var rewindTitle: String {
+        pendingRewind?.forks == true ? "Fork and rewind code to before this message?" : "Rewind code to before this message?"
+    }
+
+    private func rewindMessage(_ preview: ClaudeRewindResult) -> String {
+        guard !preview.filesChanged.isEmpty else { return "No files have changed since this message." }
+        let root = appState.workspace?.rootURL
+        let names = preview.filesChanged.prefix(6).map {
+            ClaudeContextRef(url: URL(fileURLWithPath: $0)).path(relativeTo: root)
+        }
+        let more = preview.filesChanged.count > 6 ? "\n…and \(preview.filesChanged.count - 6) more" : ""
+        return "Restores \(preview.filesChanged.count) file(s) (+\(preview.insertions) −\(preview.deletions)) "
+            + "to how they were before this message:\n" + names.joined(separator: "\n") + more
+    }
+
+    // MARK: Bubble
+
+    private var bubble: some View {
         VStack(alignment: .leading, spacing: appState.sf(5)) {
             if !contexts.isEmpty || !attachments.isEmpty {
                 HStack(spacing: appState.sf(4)) {

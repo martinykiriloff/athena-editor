@@ -53,6 +53,21 @@ struct ClaudeSessionHistoryTests {
 
     // MARK: - Tests
 
+    /// Reopened turns keep their checkpoint handles: each user row its own
+    /// uuid (for rewind) and the assistant message before it (for fork).
+    @Test func carriesCheckpointHandlesOnUserRows() {
+        let h = history([
+            user("u1", parent: nil, text: "first"),
+            assistantText("a1", parent: "u1", text: "one"),
+            user("u2", parent: "a1", text: "second"),
+            assistantText("a2", parent: "u2", text: "two"),
+        ])
+        let users = h.items.filter { if case .user = $0.kind { return true }; return false }
+        #expect(users.map(\.messageUuid) == ["u1", "u2"])
+        #expect(users.map(\.forkPointUuid) == [nil, "a1"])
+        #expect(h.lastAssistantUuid == "a2")
+    }
+
     @Test func rebuildsAConversationWithToolResults() {
         let h = history([
             #"{"type":"ai-title","aiTitle":"Fix bug"}"#,

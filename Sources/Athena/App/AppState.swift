@@ -369,6 +369,9 @@ final class AppState {
     @ObservationIgnored var claudeLastSessionId: String?
     /// The edit prompt being reviewed side by side over the editor, if any.
     var claudeEditReview: ClaudeEditReview?
+    /// Text for the composer to adopt — a forked turn being re-asked. The
+    /// panel takes it and clears it.
+    var claudeComposerDraft: String?
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,

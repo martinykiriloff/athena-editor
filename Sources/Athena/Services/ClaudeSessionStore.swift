@@ -78,6 +78,9 @@ actor ClaudeSessionStore {
         var items: [ClaudeTimelineItem]
         /// Rows dropped from the start to stay within `historyLimit`.
         var omitted: Int
+        /// The last assistant message on the chain — the fork point of the
+        /// next turn sent in the resumed conversation.
+        var lastAssistantUuid: String? = nil
     }
 
     /// Reads the transcript for `sessionId` and rebuilds its timeline. In the
@@ -166,7 +169,7 @@ actor ClaudeSessionStore {
         var items = builder.finish()
         let omitted = max(0, items.count - limit)
         if omitted > 0 { items.removeFirst(omitted) }
-        return History(items: items, omitted: omitted)
+        return History(items: items, omitted: omitted, lastAssistantUuid: builder.lastAssistantUuid)
     }
 
     /// Cheap byte check before decoding: does the line declare one of the
@@ -340,6 +343,8 @@ private struct HistoryBuilder {
     let workspaceRoot: URL?
     private(set) var items: [ClaudeTimelineItem] = []
     private var toolRows: [String: Int] = [:]
+    /// The most recent assistant message added — each user row's fork point.
+    private(set) var lastAssistantUuid: String?
 
     init(workspaceRoot: URL?) {
         self.workspaceRoot = workspaceRoot
@@ -353,13 +358,14 @@ private struct HistoryBuilder {
             for (index, block) in (content.arrayValue ?? []).enumerated() {
                 addAssistantBlock(block, id: "history:\(uuid)#\(index)", date: date)
             }
+            lastAssistantUuid = uuid
             return
         }
 
         // User line: typed text, or the results of earlier tool calls.
         guard object["isMeta"]?.boolValue != true else { return }
         if let text = content.stringValue {
-            addUserText(text, images: 0, id: "history:\(uuid)")
+            addUserText(text, images: 0, id: "history:\(uuid)", uuid: uuid)
             return
         }
         var texts: [String] = []
@@ -378,7 +384,7 @@ private struct HistoryBuilder {
             }
         }
         if !texts.isEmpty || images > 0 {
-            addUserText(texts.joined(separator: "\n\n"), images: images, id: "history:\(uuid)")
+            addUserText(texts.joined(separator: "\n\n"), images: images, id: "history:\(uuid)", uuid: uuid)
         }
     }
 
@@ -434,7 +440,7 @@ private struct HistoryBuilder {
         items[index].kind = .tool(call)
     }
 
-    private mutating func addUserText(_ raw: String, images: Int, id: String) {
+    private mutating func addUserText(_ raw: String, images: Int, id: String, uuid: String) {
         // Injected wrappers (<system-reminder>, <browser_instruction>, …)
         // aren't something the user typed.
         let text = ClaudeSessionStore.visibleUserText(raw) ?? ""
@@ -449,7 +455,12 @@ private struct HistoryBuilder {
             parsed.text = parsed.text.isEmpty ? note : parsed.text + "\n\n" + note
         }
         guard !parsed.text.isEmpty || !parsed.attachments.isEmpty || !parsed.contexts.isEmpty else { return }
-        items.append(.init(id: id, kind: .user(text: parsed.text, attachments: parsed.attachments, contexts: parsed.contexts)))
+        items.append(.init(
+            id: id,
+            kind: .user(text: parsed.text, attachments: parsed.attachments, contexts: parsed.contexts),
+            messageUuid: uuid,
+            forkPointUuid: lastAssistantUuid
+        ))
     }
 
     // MARK: Helpers

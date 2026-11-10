@@ -251,6 +251,9 @@ extension AppState {
                 ))
             }
             restored += history.items
+            if self.claudeLastAssistantUuid == nil {
+                self.claudeLastAssistantUuid = history.lastAssistantUuid
+            }
             restored.append(.init(
                 id: UUID().uuidString,
                 kind: .notice(
@@ -386,6 +389,95 @@ extension AppState {
         guard let edited, edited != plan.text, var object = request.input.objectValue else { return request }
         object["plan"] = .string(edited)
         return request.replacingInput(.object(object))
+    }
+
+    // MARK: - Checkpoints
+
+    /// The user row `itemId` and its index, when it can anchor a checkpoint.
+    private func claudeUserRow(_ itemId: String) -> (index: Int, item: ClaudeTimelineItem)? {
+        guard let index = claudeTimeline.firstIndex(where: { $0.id == itemId }),
+              case .user = claudeTimeline[index].kind else { return nil }
+        return (index, claudeTimeline[index])
+    }
+
+    /// What rewinding code to before `itemId` would change, without changing it.
+    func previewClaudeRewind(_ itemId: String) async -> Result<ClaudeRewindResult, any Error> {
+        guard let uuid = claudeUserRow(itemId)?.item.messageUuid else {
+            return .failure(ClaudeAgentError.requestFailed("This message has no checkpoint."))
+        }
+        do {
+            return .success(try await claudeAgentService.rewindFiles(toBefore: uuid, dryRun: true))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Restores every file Claude changed since `itemId` was sent, keeping the
+    /// conversation. Open tabs showing those files are reloaded.
+    @discardableResult
+    func rewindClaudeCode(toBefore itemId: String) async -> Bool {
+        guard let uuid = claudeUserRow(itemId)?.item.messageUuid else { return false }
+        let service = claudeAgentService
+        do {
+            // The dry run names the files; the real reply doesn't.
+            let preview = try await service.rewindFiles(toBefore: uuid, dryRun: true)
+            guard preview.canRewind else {
+                appendClaudeNotice("Couldn't rewind: \(preview.error ?? "no checkpoint for this message.")", level: .error)
+                return false
+            }
+            let result = try await service.rewindFiles(toBefore: uuid, dryRun: false)
+            guard result.canRewind else {
+                appendClaudeNotice("Couldn't rewind: \(result.error ?? "the checkpoint is unavailable.")", level: .error)
+                return false
+            }
+            claudeTouchedPaths.formUnion(preview.filesChanged)
+            reloadClaudeTouchedTabs()
+            let count = preview.filesChanged.count
+            appendClaudeNotice(
+                count == 0
+                    ? "Rewound code — nothing had changed since that message."
+                    : "Rewound \(count) file\(count == 1 ? "" : "s") to before that message.",
+                level: .info
+            )
+            return true
+        } catch {
+            appendClaudeNotice("Couldn't rewind: \(Self.claudeRequestFailureText(error))", level: .error)
+            return false
+        }
+    }
+
+    /// Starts a new branch of the conversation just before `itemId`: earlier
+    /// turns stay, that turn returns to the composer to be re-asked, and the
+    /// original conversation is left untouched (`--fork-session`).
+    func forkClaudeConversation(from itemId: String, rewindingCode: Bool) async {
+        guard let row = claudeUserRow(itemId) else { return }
+        if rewindingCode {
+            guard await rewindClaudeCode(toBefore: itemId) else { return }
+        }
+
+        let kept = Array(claudeTimeline[..<row.index]).filter {
+            if case .permission = $0.kind { return false }
+            return true
+        }
+        let sessionId = claudeLastSessionId
+        let forkPoint = row.item.forkPointUuid
+
+        if let sessionId, let forkPoint {
+            clearClaudeConversation()
+            claudeTimeline = kept
+            claudeLastAssistantUuid = forkPoint
+            startClaudeSession(resuming: sessionId, forkingAt: forkPoint)
+            appendClaudeNotice("Forked the conversation. The original is still in history.", level: .info)
+        } else {
+            // Nothing before the first turn: the fork is a fresh conversation.
+            newClaudeConversation()
+        }
+
+        if case .user(let text, let attachments, let contexts) = row.item.kind {
+            claudePendingAttachments = attachments
+            claudePendingContexts = contexts
+            claudeComposerDraft = text
+        }
     }
 
     // MARK: - Edit review

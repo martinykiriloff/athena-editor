@@ -82,4 +82,74 @@ struct ClaudePanelFlowTests {
         #expect(userRow?.messageUuid != nil)
         #expect(userRow?.forkPointUuid == nil, "the first turn has nothing before it to fork at")
     }
+
+    private func userRows(_ state: AppState) -> [ClaudeTimelineItem] {
+        state.claudeTimeline.filter { if case .user = $0.kind { return true }; return false }
+    }
+
+    private func lastAssistantText(_ state: AppState) -> String {
+        state.claudeTimeline.reversed().lazy.compactMap { item -> String? in
+            if case .assistant(let text, _) = item.kind { return text }
+            return nil
+        }.first ?? ""
+    }
+
+    /// "Rewind code to here" restores what Claude changed in that turn and
+    /// keeps the conversation.
+    @Test func rewindRestoresFilesAndKeepsTheConversation() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let file = dir.appending(path: "a.txt")
+        state.claudePermissionMode = .acceptEdits
+
+        state.sendClaudeMessage("Use the Edit tool to replace the line 'two' with '2' in a.txt. Make no other change.")
+        try await waitFor("the edit turn") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        #expect(try String(contentsOf: file, encoding: .utf8) == "one\n2\nthree\n")
+
+        let row = try #require(userRows(state).first)
+        let preview = try await state.previewClaudeRewind(row.id).get()
+        #expect(preview.canRewind)
+        #expect(preview.filesChanged.contains { $0.hasSuffix("/a.txt") })
+
+        let timelineBefore = state.claudeTimeline.count
+        #expect(await state.rewindClaudeCode(toBefore: row.id))
+        #expect(try String(contentsOf: file, encoding: .utf8) == "one\ntwo\nthree\n")
+        #expect(state.claudeTimeline.count == timelineBefore + 1, "only the outcome notice is added")
+    }
+
+    /// "Fork conversation from here" keeps the earlier turns, hands the
+    /// forked turn back to the composer, and the agent no longer knows the
+    /// later turns.
+    @Test func forkDropsLaterTurnsFromTheAgentsMemory() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        state.sendClaudeMessage("Remember the word APPLE. Reply with just OK.")
+        try await waitFor("turn 1") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        state.sendClaudeMessage("Remember the word BANANA. Reply with just OK.")
+        try await waitFor("turn 2") { !state.claudeIsStreaming }
+        let original = try #require(state.claudeLastSessionId)
+
+        let second = try #require(userRows(state).last)
+        #expect(second.forkPointUuid != nil)
+        await state.forkClaudeConversation(from: second.id, rewindingCode: false)
+
+        #expect(state.claudeComposerDraft == "Remember the word BANANA. Reply with just OK.")
+        #expect(userRows(state).count == 1, "the forked turn leaves the timeline")
+
+        state.sendClaudeMessage("Which words did I ask you to remember? Reply with just the words, nothing else.")
+        try await waitFor("the forked turn") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        let answer = lastAssistantText(state).uppercased()
+        #expect(answer.contains("APPLE"), "got: \(answer)")
+        #expect(!answer.contains("BANANA"), "got: \(answer)")
+        #expect(state.claudeLastSessionId != original, "a fork continues under a new session id")
+    }
 }
