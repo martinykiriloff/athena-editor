@@ -1174,6 +1174,7 @@ extension EditorView {
             // so that with a split editor, only the FOCUSED pane's find bar
             // opens — both panes' Coordinators receive this notification.
             case .find:           guard parent.isFocusedGroup else { return }; findReplaceController?.present(withReplace: false)
+            case .focusEditor:    guard parent.isFocusedGroup else { return }; tv.window?.makeFirstResponder(tv)
             case .findAndReplace: guard parent.isFocusedGroup else { return }; findReplaceController?.present(withReplace: true)
             case .fold, .unfold, .toggleFold, .foldAll, .unfoldAll, .foldLevel, .goToMatchingBracket:
                 guard tv.window?.firstResponder === tv else { return }

@@ -22,6 +22,9 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case showClaude         = "workbench.view.claude"
     case claudeAddContext   = "claude.addSelectionToChat"
     case claudeInterrupt    = "claude.interrupt"
+    case claudeFocusInput   = "claude.focusInput"
+    case claudeNewConversation = "claude.newConversation"
+    case claudeInsertMention = "claude.insertAtMention"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -140,6 +143,9 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .showClaude:        return "Show Claude"
         case .claudeAddContext:  return "Add Selection to Claude"
         case .claudeInterrupt:   return "Stop Claude"
+        case .claudeFocusInput:  return "Claude: Focus Input"
+        case .claudeNewConversation: return "Claude: New Conversation"
+        case .claudeInsertMention: return "Claude: Insert @-Mention Reference"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -250,7 +256,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
             return "File"
         case .toggleSidebar, .toggleTerminal, .newTerminal,
              .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
-             .claudeAddContext, .claudeInterrupt,
+             .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -422,6 +428,10 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         // Unbound: ⌘. is Quick Fix, as in VS Code. Esc in the Claude panel
         // and its Stop button still end a turn.
         KeyBinding(action: .claudeInterrupt,   combo: nil),
+        // The Claude Code extension's own defaults.
+        KeyBinding(action: .claudeFocusInput,  combo: KeyCombo(key: "escape", command: true)),
+        KeyBinding(action: .claudeNewConversation, combo: KeyCombo(key: "escape", command: true, shift: true)),
+        KeyBinding(action: .claudeInsertMention, combo: KeyCombo(key: "k", option: true)),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

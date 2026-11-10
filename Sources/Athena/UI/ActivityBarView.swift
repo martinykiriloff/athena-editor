@@ -46,8 +46,9 @@ struct ActivityBarView: View {
             // ── Bottom: Claude (right panel) ──────────────────────────────
             ActivityBarButton(
                 systemImage: "sparkles",
-                help: "Claude (⇧⌘A)",
-                isActive: appState.showClaudePanel
+                help: claudeHelp,
+                isActive: appState.showClaudePanel,
+                badge: claudeBadge
             ) {
                 appState.showClaudePanel.toggle()
             }
@@ -70,12 +71,33 @@ struct ActivityBarView: View {
     }
 }
 
+// MARK: - Claude attention
+
+extension ActivityBarView {
+    /// VS Code's status dot on the Claude icon: blue while a permission
+    /// prompt waits, orange when Claude finished out of sight.
+    var claudeBadge: Color? {
+        if !appState.claudePendingPermissions.isEmpty && !appState.showClaudePanel { return .blue }
+        if appState.claudeFinishedWhileHidden { return .orange }
+        return nil
+    }
+
+    var claudeHelp: String {
+        switch claudeBadge {
+        case .blue?:   return "Claude — waiting for your approval (⇧⌘A)"
+        case .orange?: return "Claude — finished (⇧⌘A)"
+        default:       return "Claude (⇧⌘A)"
+        }
+    }
+}
+
 // MARK: - ActivityBarButton
 
 private struct ActivityBarButton: View {
     let systemImage: String
     let help: String
     let isActive: Bool
+    var badge: Color? = nil
     let action: () -> Void
     @Environment(AppState.self) private var appState
     @State private var isHovered = false
@@ -89,6 +111,16 @@ private struct ActivityBarButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            if let badge {
+                Circle()
+                    .fill(badge)
+                    .frame(width: appState.sf(8), height: appState.sf(8))
+                    .padding(.top, appState.sf(9))
+                    .padding(.trailing, appState.sf(11))
+                    .accessibilityHidden(true)
+            }
+        }
         // VS Code-style edge marker: the active view is findable at a glance
         // without relying on icon tint alone.
         .overlay(alignment: .leading) {

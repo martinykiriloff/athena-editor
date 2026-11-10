@@ -101,4 +101,39 @@ struct ClaudeComposerTests {
         state.claudeTimeline.append(todo("t4", [("a", "completed"), ("b", "completed")]))
         #expect(state.claudeActiveTodos.isEmpty, "a finished list unpins")
     }
+
+    // MARK: Shortcuts and attention
+
+    /// ⌘Esc from the editor opens the panel and asks it to focus its input.
+    @Test func focusInputOpensThePanelAndRequestsFocus() async throws {
+        let (state, _) = try await makeState()
+        state.showClaudePanel = false
+        let before = state.claudeFocusRequest
+        await state.perform(.claudeFocusInput)
+        #expect(state.showClaudePanel)
+        #expect(state.claudeFocusRequest == before + 1)
+    }
+
+    /// The extension's shortcuts are bound by default and collide with nothing.
+    @Test func claudeShortcutsAreUniqueDefaults() {
+        let defaults = KeyBinding.vscodeDefaults
+        for action in [KeyAction.claudeFocusInput, .claudeNewConversation, .claudeInsertMention] {
+            let combo = defaults.first { $0.action == action }?.combo
+            #expect(combo != nil, "\(action) has no default")
+            #expect(defaults.filter { $0.combo == combo }.count == 1, "\(action) collides")
+        }
+    }
+
+    /// A turn that ends while the panel is hidden raises the orange dot.
+    @Test func finishingOutOfSightIsFlagged() async throws {
+        let (state, _) = try await makeState()
+        state.showClaudePanel = false
+        state.apply(.turnResult(ClaudeTurnResult()))
+        #expect(state.claudeFinishedWhileHidden)
+
+        state.claudeFinishedWhileHidden = false
+        state.showClaudePanel = true
+        state.apply(.turnResult(ClaudeTurnResult()))
+        #expect(!state.claudeFinishedWhileHidden)
+    }
 }

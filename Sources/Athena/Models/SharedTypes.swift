@@ -806,6 +806,8 @@ enum EditorCommand: Sendable, Equatable {
     case acceptInlineSuggestionLine
     /// Ask for a next-edit prediction now.
     case triggerNextEdit
+    /// Give the focused editor keyboard focus (⌘Esc back from Claude).
+    case focusEditor
 }
 
 // MARK: - Code folding

@@ -50,6 +50,12 @@ struct ClaudePanel: View {
                 appState.startClaudeSession()
             }
         }
+        .onAppear { appState.claudeFinishedWhileHidden = false }
+        .onChange(of: appState.claudeFocusRequest) { _, _ in inputFocused = true }
+        .onChange(of: inputFocused, initial: true) { _, focused in
+            appState.claudeInputFocused = focused
+        }
+        .onDisappear { appState.claudeInputFocused = false }
         // A forked turn comes back to the composer to be re-asked.
         .onChange(of: appState.claudeComposerDraft, initial: true) { _, draft in
             guard let draft else { return }

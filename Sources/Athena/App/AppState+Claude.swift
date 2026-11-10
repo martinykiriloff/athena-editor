@@ -915,6 +915,7 @@ extension AppState {
         claudeStatus = ""
         reloadClaudeTouchedTabs()
         refreshClaudeContextUsage()
+        if !showClaudePanel { claudeFinishedWhileHidden = true }
 
         guard !claudeQueuedMessages.isEmpty else { return }
         let next = claudeQueuedMessages.removeFirst()

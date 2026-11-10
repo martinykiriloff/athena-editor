@@ -381,6 +381,13 @@ final class AppState {
     /// The auto-attached context the user removed with its X; it stays off
     /// until the selection or file changes.
     var claudeDismissedAutoContext: ClaudeContextRef?
+    /// Bumped to ask the panel to focus its input (⌘Esc, new conversation).
+    var claudeFocusRequest: Int = 0
+    /// Mirrors the panel input's focus, so ⌘Esc knows which way to toggle.
+    var claudeInputFocused: Bool = false
+    /// Claude finished a turn while the panel was hidden — the activity bar
+    /// shows VS Code's orange dot until the panel is opened.
+    var claudeFinishedWhileHidden: Bool = false
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,
@@ -3482,6 +3489,8 @@ final class AppState {
         // ⌘↩ belongs to other views (Git commit, DB console) unless the
         // editor on a .http / .rest / .sql file has focus.
         if binding.action == .runRequestOrQuery, !canRunRequestOrQuery { return false }
+        // ⌥K mentions the editor's selection; anywhere else it types "˚".
+        if binding.action == .claudeInsertMention, !(NSApp.keyWindow?.firstResponder is AthenaTextView) { return false }
         Task { await self.perform(binding.action) }
         return true
     }
@@ -3530,6 +3539,21 @@ final class AppState {
         case .claudeInterrupt:
             guard claudeIsStreaming else { return }
             interruptClaude()
+        case .claudeFocusInput:
+            // Toggles between the editor and Claude, as in VS Code.
+            if claudeInputFocused && showClaudePanel {
+                postEditorCommand(.focusEditor)
+            } else {
+                showClaudePanel = true
+                claudeFocusRequest += 1
+            }
+        case .claudeNewConversation:
+            showClaudePanel = true
+            newClaudeConversation()
+            claudeFocusRequest += 1
+        case .claudeInsertMention:
+            attachFocusedEditorContext()
+            claudeFocusRequest += 1
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:
