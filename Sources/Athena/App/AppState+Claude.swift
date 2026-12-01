@@ -398,8 +398,8 @@ extension AppState {
 
     /// Saves an image on the clipboard as a PNG attachment.
     @discardableResult
-    func attachClaudeClipboardImage() -> Bool {
-        guard let image = NSImage(pasteboard: .general),
+    func attachClaudeClipboardImage(from pasteboard: NSPasteboard = .general) -> Bool {
+        guard let image = NSImage(pasteboard: pasteboard),
               let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
         else { return false }
@@ -409,6 +409,28 @@ extension AppState {
         guard (try? png.write(to: url)) != nil else { return false }
         addClaudeAttachments([url])
         return true
+    }
+
+    /// ⌘V in Claude's input: copied files (from Finder) and a bare image (a
+    /// screenshot) become attachments. Anything carrying text is left to the
+    /// field to paste as text. Returns whether the paste was taken.
+    func pasteIntoClaudeComposer(from pasteboard: NSPasteboard = .general) -> Bool {
+        let files = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] ?? []
+        if !files.isEmpty {
+            addClaudeAttachments(files)
+            return true
+        }
+        guard !(pasteboard.types ?? []).contains(.string) else { return false }
+        return attachClaudeClipboardImage(from: pasteboard)
+    }
+
+    /// Claude's text field has the keyboard (not the editor, not the review).
+    var claudeComposerHasKeyFocus: Bool {
+        claudeInputFocused && showClaudePanel
+            && !(NSApp.keyWindow?.firstResponder is AthenaTextView)
     }
 
     /// Interrupts the running turn and drops anything queued behind it.

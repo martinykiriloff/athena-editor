@@ -4,6 +4,7 @@
 
 import Testing
 import Foundation
+import AppKit
 @testable import Athena
 
 @Suite("Claude composer context")
@@ -119,7 +120,7 @@ struct ClaudeComposerTests {
     /// The extension's shortcuts are bound by default and collide with nothing.
     @Test func claudeShortcutsAreUniqueDefaults() {
         let defaults = KeyBinding.vscodeDefaults
-        for action in [KeyAction.claudeFocusInput, .claudeNewConversation, .claudeInsertMention] {
+        for action in [KeyAction.claudeFocusInput, .claudeNewConversation, .claudeInsertMention, .claudeCycleMode] {
             let combo = defaults.first { $0.action == action }?.combo
             #expect(combo != nil, "\(action) has no default")
             #expect(defaults.filter { $0.combo == combo }.count == 1, "\(action) collides")
@@ -137,5 +138,65 @@ struct ClaudeComposerTests {
         state.showClaudePanel = true
         state.apply(.turnResult(ClaudeTurnResult()))
         #expect(!state.claudeFinishedWhileHidden)
+    }
+    /// Shift+Tab walks the safe modes and comes back round; it never lands on Bypass.
+    @Test func cyclingSkipsBypass() async throws {
+        let (state, _) = try await makeState()
+        state.claudePermissionMode = .normal
+        var seen: [ClaudePermissionMode] = []
+        for _ in ClaudePermissionMode.allCases {
+            await state.perform(.claudeCycleMode)
+            seen.append(state.claudePermissionMode)
+            if state.claudePermissionMode == .normal { break }
+        }
+        #expect(seen.first == .plan)
+        #expect(seen.last == .normal, "the cycle returns to where it started: \(seen)")
+        #expect(!seen.contains(.bypassPermissions))
+    }
+
+    // MARK: Paste
+
+    private func scratchPasteboard() -> NSPasteboard {
+        NSPasteboard(name: .init("athena-test-\(UUID().uuidString)"))
+    }
+
+    /// Text on the clipboard is the field's to paste.
+    @Test func pastingTextIsLeftToTheField() async throws {
+        let (state, _) = try await makeState()
+        let board = scratchPasteboard()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("hello", forType: .string)
+        #expect(!state.pasteIntoClaudeComposer(from: board))
+        #expect(state.claudePendingAttachments.isEmpty)
+    }
+
+    /// A screenshot (an image with no text) becomes a PNG attachment.
+    @Test func pastingABareImageAttachesIt() async throws {
+        let (state, _) = try await makeState()
+        let board = scratchPasteboard()
+        defer { board.releaseGlobally() }
+        let image = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
+            NSColor.red.setFill(); rect.fill(); return true
+        }
+        board.clearContents()
+        #expect(board.writeObjects([image]))
+        #expect(state.pasteIntoClaudeComposer(from: board))
+        let attached = try #require(state.claudePendingAttachments.first)
+        #expect(attached.url.pathExtension == "png")
+        #expect(FileManager.default.fileExists(atPath: attached.url.path))
+        try? FileManager.default.removeItem(at: attached.url)
+    }
+
+    /// Files copied in Finder are attached, not pasted as their names.
+    @Test func pastingCopiedFilesAttachesThem() async throws {
+        let (state, file) = try await makeState()
+        let board = scratchPasteboard()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        #expect(board.writeObjects([file as NSURL]))
+        board.setString(file.lastPathComponent, forType: .string)
+        #expect(state.pasteIntoClaudeComposer(from: board))
+        #expect(state.claudePendingAttachments.map(\.url.standardizedFileURL) == [file.standardizedFileURL])
     }
 }

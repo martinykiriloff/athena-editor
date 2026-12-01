@@ -194,7 +194,9 @@ struct ClaudeEditReviewView: View {
                 highlightedLines: highlights,
                 highlightColor: color,
                 focusLine: focusLine,
-                fontSize: appState.sf(12)
+                fontSize: appState.sf(12),
+                language: Language.detect(from: URL(fileURLWithPath: appState.claudeEditReview?.filePath ?? "")),
+                theme: appState.currentTheme
             )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -274,12 +276,16 @@ struct ClaudeReviewTextView: NSViewRepresentable {
     var highlightColor: NSColor
     var focusLine: Int?
     var fontSize: CGFloat
+    /// Coloured like the editor, so the review reads as code.
+    var language: Language = .plaintext
+    var theme: EditorTheme = .athenaMidnight
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
         scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = true
         guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
         textView.isRichText = false
         textView.allowsUndo = true
@@ -303,11 +309,32 @@ struct ClaudeReviewTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = context.coordinator.textView else { return }
 
+        let coordinator = context.coordinator
         textView.isEditable = isEditable
-        textView.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        textView.textColor = isEditable ? .labelColor : .secondaryLabelColor
+        textView.backgroundColor = theme.background
+        textView.insertionPointColor = theme.cursor
+        textView.selectedTextAttributes = [.backgroundColor: theme.selection]
+        scrollView.backgroundColor = theme.background
+        // Scrollers follow the theme, not the window: dark code, dark scrollers.
+        let luminance = theme.background.usingColorSpace(.sRGB).map {
+            0.2126 * $0.redComponent + 0.7152 * $0.greenComponent + 0.0722 * $0.blueComponent
+        } ?? 1
+        scrollView.appearance = NSAppearance(named: luminance < 0.5 ? .darkAqua : .aqua)
+
+        let style = Coordinator.Style(language: language, theme: theme, fontSize: fontSize)
+        let styleChanged = style != coordinator.style
+        if styleChanged {
+            coordinator.style = style
+            coordinator.highlighter = SyntaxHighlighter(
+                language: language, theme: theme, fontSize: fontSize, fontLigatures: false
+            )
+            textView.typingAttributes = coordinator.highlighter?.baseAttributes() ?? [:]
+        }
         if textView.string != text {
             textView.string = text
+            coordinator.recolour()
+        } else if styleChanged {
+            coordinator.recolour()
         }
         applyHighlights(to: textView)
 
@@ -356,12 +383,36 @@ struct ClaudeReviewTextView: NSViewRepresentable {
         weak var textView: NSTextView?
         var lastFocusLine: Int?
 
+        /// What the highlighter was built for; it's rebuilt only when this changes.
+        struct Style: Equatable {
+            let language: Language
+            let theme: EditorTheme
+            let fontSize: CGFloat
+        }
+        var style: Style?
+        var highlighter: SyntaxHighlighter?
+
         init(parent: ClaudeReviewTextView) {
             self.parent = parent
         }
 
+        /// Recolours the text. Attributes only; characters, selection and
+        /// undo are untouched.
+        func recolour() {
+            guard let storage = textView?.textStorage, let highlighter else { return }
+            highlighter.apply(to: storage, range: NSRange(location: 0, length: storage.length))
+        }
+
         func textDidChange(_ notification: Notification) {
             guard let textView else { return }
+            // Whole-text passes keep block comments right; past this size a
+            // keystroke recolours just the lines around the caret.
+            if textView.string.utf16.count > 200_000, let storage = textView.textStorage, let highlighter {
+                let around = (textView.string as NSString).lineRange(for: textView.selectedRange())
+                highlighter.apply(to: storage, range: around)
+            } else {
+                recolour()
+            }
             parent.text = textView.string
         }
     }

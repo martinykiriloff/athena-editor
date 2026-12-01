@@ -25,6 +25,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case claudeFocusInput   = "claude.focusInput"
     case claudeNewConversation = "claude.newConversation"
     case claudeInsertMention = "claude.insertAtMention"
+    case claudeCycleMode    = "claude.cyclePermissionMode"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -146,6 +147,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .claudeFocusInput:  return "Claude: Focus Input"
         case .claudeNewConversation: return "Claude: New Conversation"
         case .claudeInsertMention: return "Claude: Insert @-Mention Reference"
+        case .claudeCycleMode:   return "Claude: Cycle Permission Mode"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -257,6 +259,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleSidebar, .toggleTerminal, .newTerminal,
              .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
+             .claudeCycleMode,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -432,6 +435,8 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         KeyBinding(action: .claudeFocusInput,  combo: KeyCombo(key: "escape", command: true)),
         KeyBinding(action: .claudeNewConversation, combo: KeyCombo(key: "escape", command: true, shift: true)),
         KeyBinding(action: .claudeInsertMention, combo: KeyCombo(key: "k", option: true)),
+        // Shift+Tab, as in the CLI; only while Claude's input has focus.
+        KeyBinding(action: .claudeCycleMode,   combo: KeyCombo(key: "tab", shift: true)),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

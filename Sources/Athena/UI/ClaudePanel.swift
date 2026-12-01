@@ -164,7 +164,7 @@ struct ClaudePanel: View {
             },
             selection: current,
             opensUpward: true,
-            help: "Permission mode — what Claude may do without asking"
+            help: "Permission mode — what Claude may do without asking (⇧⇥ cycles)"
         ) { mode in
             appState.setClaudePermissionMode(mode)
         }
@@ -593,7 +593,7 @@ struct ClaudePanel: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .frame(width: appState.sf(22), height: appState.sf(22))
-        .help("Attach files or a pasted image (or drag & drop onto the panel)")
+        .help("Attach files or an image (⌘V pastes a screenshot or copied files; drag & drop works too)")
     }
 
     private var thinkingToggle: some View {

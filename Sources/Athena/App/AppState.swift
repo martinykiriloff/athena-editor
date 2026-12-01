@@ -3477,6 +3477,12 @@ final class AppState {
     private func dispatchKeyInfo(keyCode: UInt16, modRaw: UInt, chars: String) -> Bool {
         guard let combo = KeyCombo.from(keyCode: keyCode, modRaw: modRaw, chars: chars) else { return false }
 
+        // ⌘V with a screenshot or copied files attaches them to Claude's message.
+        if combo == KeyCombo(key: "v", command: true), claudeComposerHasKeyFocus,
+           pasteIntoClaudeComposer() {
+            return true
+        }
+
         // Zoom shortcuts accept both Cmd+= and Cmd++ (Shift+=), and Cmd+- and Cmd+_ (Shift+-).
         // Try the base-key (no-shift) variant so either key press fires the registered binding.
         let comboNoShift = KeyCombo(key: combo.key, command: combo.command,
@@ -3491,6 +3497,8 @@ final class AppState {
         if binding.action == .runRequestOrQuery, !canRunRequestOrQuery { return false }
         // ⌥K mentions the editor's selection; anywhere else it types "˚".
         if binding.action == .claudeInsertMention, !(NSApp.keyWindow?.firstResponder is AthenaTextView) { return false }
+        // Shift+Tab cycles Claude's mode only from its input; elsewhere it outdents.
+        if binding.action == .claudeCycleMode, !claudeComposerHasKeyFocus { return false }
         Task { await self.perform(binding.action) }
         return true
     }
@@ -3554,6 +3562,8 @@ final class AppState {
         case .claudeInsertMention:
             attachFocusedEditorContext()
             claudeFocusRequest += 1
+        case .claudeCycleMode:
+            cycleClaudePermissionMode()
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:
