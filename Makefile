@@ -33,8 +33,11 @@ DMG_NAME    := $(APP_NAME)-$(VERSION).dmg
 #   make dmg SIGN_ID="Developer ID Application: Your Name (TEAMID)"
 SIGN_ID     := -
 
-# SPM uses git internally; unset the env vars the shell hook injects.
-SWIFT_ENV   := unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0;
+# SPM uses git internally; unset the env vars the shell hook injects. Then
+# repair a bare Command Line Tools toolchain if it needs it (an SDK whose
+# SwiftUI needs Xcode's macro plugin, a missing `metal`) — see
+# scripts/toolchain-env.sh. With Xcode it does nothing.
+SWIFT_ENV   := unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; eval "`BUILD_DIR=$(BUILD_DIR) scripts/toolchain-env.sh`";
 
 # ── Swift Testing on bare Xcode Command Line Tools ────────────────────────────
 # When only Xcode Command Line Tools are installed (no Xcode.app), the
@@ -205,6 +208,8 @@ open:
 
 clean:
 	@echo "🧹 Cleaning…"
+	@# A Metal toolchain mounted by scripts/toolchain-env.sh lives in .build.
+	@hdiutil detach "$(BUILD_DIR)/metal-toolchain" >/dev/null 2>&1 || true
 	@rm -rf "$(BUILD_DIR)" "$(APP_BUNDLE)" "$(APP_NAME)"-*.dmg
 	@echo "✅ Clean"
 

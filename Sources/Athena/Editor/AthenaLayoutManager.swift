@@ -39,6 +39,8 @@ final class AthenaLayoutManager: NSLayoutManager {
     /// Rects (text-view coordinates) of action annotations from the last draw.
     private(set) var actionRects: [Int: NSRect] = [:]
 
+    /// Marks the text views for redraw, so it runs where views live.
+    @MainActor
     func setVirtualAnnotations(_ new: [Int: VirtualAnnotation]) {
         guard new != virtualAnnotations else { return }
         virtualAnnotations = new
