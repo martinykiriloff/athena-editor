@@ -55,22 +55,24 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Build (release)
-        run: swift build -c release
-
-      - name: Assemble .app bundle
-        run: |
-          APP=Athena.app
-          mkdir -p "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-
-          cp .build/release/Athena               "$APP/Contents/MacOS/Athena"
-          cp XcodeConfig/Info.plist              "$APP/Contents/Info.plist"
-          cp XcodeConfig/AppIcon.icns            "$APP/Contents/Resources/AppIcon.icns"
-          cp XcodeConfig/Athena.entitlements     "$APP/Contents/Resources/Athena.entitlements"
+      # Same path as a local `make`: release build, resource bundles (file
+      # icons, SwiftTerm's Metal shaders), arm64-only check, and a signature
+      # sealing the whole bundle. The in-app updater runs
+      # `codesign --verify --deep --strict` and refuses anything less.
+      - name: Build and bundle (release)
+        run: make bundle
 
       - name: Zip
-        run: zip -r Athena.zip Athena.app
+        run: zip -r -y Athena.zip Athena.app
+
+      # Exactly what the in-app updater does with the download: unzip, then
+      # verify the signature. A release it would refuse is never published.
+      - name: Verify the archive the way the updater does
+        run: |
+          rm -rf "$RUNNER_TEMP/verify" && mkdir -p "$RUNNER_TEMP/verify"
+          unzip -q Athena.zip -d "$RUNNER_TEMP/verify"
+          codesign --verify --deep --strict "$RUNNER_TEMP/verify/Athena.app"
+          test -d "$RUNNER_TEMP/verify/Athena.app/Contents/Resources/SwiftTerm_SwiftTerm.bundle"
 
       # The in-app updater refuses to install a release without this file.
       - name: Checksum
