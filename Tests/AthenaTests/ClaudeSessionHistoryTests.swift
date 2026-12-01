@@ -315,7 +315,7 @@ struct ClaudeResumeHistoryTests {
         await waitFor { !state.claudeIsLoadingHistory }
         #expect(state.claudeIsLoadingHistory == false)
         let timeline = state.claudeTimeline
-        #expect(timeline.count >= 3)
+        try #require(timeline.count >= 3, "a failed load must fail this test, not crash the run")
         #expect(isUser(timeline[0], "Add dark mode"))
         if case .assistant(let text, let streaming) = timeline[1].kind {
             #expect(text == "Added a dark theme.")
