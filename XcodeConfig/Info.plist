@@ -11,9 +11,9 @@
 	<key>CFBundleName</key>
 	<string>Athena</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2026.13</string>
+	<string>2026.14</string>
 	<key>CFBundleVersion</key>
-	<string>2026.13</string>
+	<string>2026.14</string>
 	<key>LSArchitecturePriority</key>
 	<array>
 		<string>arm64</string>
