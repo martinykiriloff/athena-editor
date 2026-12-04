@@ -358,6 +358,14 @@ final class AppState {
     var claudeUseCtrlEnterToSend: Bool = false
     /// Save an open file before Claude reads or writes it (VS Code's `autosave`).
     var claudeAutosaveEnabled: Bool = true
+    /// Environment every Claude process starts with (VS Code's
+    /// `environmentVariables`); new sessions pick changes up.
+    var claudeEnvironmentVariables: [ClaudeEnvironmentVariable] = []
+    /// Executable that launches the CLI (VS Code's `claudeProcessWrapper`).
+    var claudeProcessWrapper: String = ""
+    var claudeLaunchSettings: ClaudeLaunchSettings {
+        ClaudeLaunchSettings(environmentVariables: claudeEnvironmentVariables, processWrapper: claudeProcessWrapper)
+    }
     /// The agent map, when open.
     var claudeAgentMapOpen: Bool = false
     var claudeTimeline: [ClaudeTimelineItem] {
@@ -1512,6 +1520,8 @@ final class AppState {
         async let caid = settingsService.value(for: "claudeArchiveInactiveDays", default: 14)
         async let cas2 = settingsService.value(for: "claudeAutosave", default: true)
         async let cces = settingsService.value(for: "claudeUseCtrlEnterToSend", default: false)
+        async let cenv = settingsService.value(for: "claudeEnvironmentVariables", default: [ClaudeEnvironmentVariable]())
+        async let cpw = settingsService.value(for: "claudeProcessWrapper", default: "")
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1549,6 +1559,8 @@ final class AppState {
         claudeArchiveInactiveDays = await caid
         claudeAutosaveEnabled = await cas2
         claudeUseCtrlEnterToSend = await cces
+        claudeEnvironmentVariables = await cenv
+        claudeProcessWrapper = await cpw
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

@@ -84,3 +84,68 @@ struct ClaudeSandboxPluginsTests {
         #expect(labels.contains("Manage plugins"))
     }
 }
+
+@Suite("Claude launch settings")
+struct ClaudeLaunchSettingsTests {
+
+    @Test func variablesOverrideAndConfigDirMustBeAbsolute() {
+        let launch = ClaudeLaunchSettings(environmentVariables: [
+            .init(name: "ANTHROPIC_LOG", value: "debug"),
+            .init(name: " ", value: "skipped"),
+            .init(name: "CLAUDE_CONFIG_DIR", value: "relative/dir"),
+        ])
+        var env = ["ANTHROPIC_LOG": "info", "CLAUDE_CONFIG_DIR": "/kept"]
+        launch.apply(to: &env)
+        #expect(env == ["ANTHROPIC_LOG": "debug", "CLAUDE_CONFIG_DIR": "/kept"])
+
+        ClaudeLaunchSettings(environmentVariables: [.init(name: "CLAUDE_CONFIG_DIR", value: "/tmp/cc")]).apply(to: &env)
+        #expect(env["CLAUDE_CONFIG_DIR"] == "/tmp/cc")
+        #expect(ClaudeLaunchSettings().command(binary: nil, arguments: ["-v"]) == nil)
+    }
+
+    @Test func wrapperRunsTheCLIAsItsFirstArgument() {
+        let launch = ClaudeLaunchSettings(processWrapper: "/usr/local/bin/wrap")
+        let command = launch.command(binary: "/bin/claude", arguments: ["--print"])
+        #expect(command?.executable == "/usr/local/bin/wrap")
+        #expect(command?.arguments == ["/bin/claude", "--print"])
+        #expect(ClaudeLaunchSettings().command(binary: "/bin/claude", arguments: ["--print"])?.executable == "/bin/claude")
+    }
+
+    @Test func sessionEnvironmentTakesTheUsersVariablesButTheWorkAccountRoot() throws {
+        var config = ClaudeAgentConfig()
+        config.launch = ClaudeLaunchSettings(environmentVariables: [
+            .init(name: "CLAUDE_CODE_ENTRYPOINT", value: "mine"),
+            .init(name: "CLAUDE_CONFIG_DIR", value: "/tmp/theirs"),
+        ])
+        let env = ClaudeAgentService.environment(for: config, extraPaths: [])
+        #expect(env["CLAUDE_CODE_ENTRYPOINT"] == "mine")
+        #expect(ClaudeAccount.personal.configDirectory == nil)
+        #expect(env["CLAUDE_CONFIG_DIR"] == "/tmp/theirs")
+        config.account = .work
+        let root = try #require(ClaudeAccount.work.configDirectory)
+        #expect(ClaudeAgentService.environment(for: config, extraPaths: [])["CLAUDE_CONFIG_DIR"] == root)
+    }
+
+    /// A real `claude --version` through a wrapper script that records how
+    /// it was called — no model request.
+    @Test func wrapperAndVariablesReachTheProcess() async throws {
+        try #require(ClaudeAgentService.resolveBinary("claude", extraPaths: ClaudeAgentService.searchPaths) != nil,
+                     "claude CLI not installed")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("athena-wrap-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("log").path
+        let script = dir.appendingPathComponent("wrap.sh")
+        try "#!/bin/sh\necho \"$ATHENA_WRAP_PROBE $1 $2\" > '\(log)'\nexec \"$@\"\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+        let launch = ClaudeLaunchSettings(environmentVariables: [.init(name: "ATHENA_WRAP_PROBE", value: "seen")],
+                                          processWrapper: script.path)
+        let output = try await ClaudeCLICommandService().run(["--version"], in: dir, account: .personal, launch: launch)
+        #expect(output.contains("Claude Code"))
+        let recorded = try String(contentsOfFile: log, encoding: .utf8)
+        #expect(recorded.hasPrefix("seen /"))
+        #expect(recorded.contains("claude"))
+        #expect(recorded.hasSuffix("--version\n"))
+    }
+}

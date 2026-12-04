@@ -33,7 +33,8 @@ extension AppState {
             forkSession: forkPoint != nil,
             resumeAtMessageId: forkPoint,
             // The panel answers every hook_callback (AppState+ClaudeIDEHooks).
-            registerIDEHooks: true
+            registerIDEHooks: true,
+            launch: claudeLaunchSettings
         )
         let thinkingEnabled = claudeThinkingEnabled
 

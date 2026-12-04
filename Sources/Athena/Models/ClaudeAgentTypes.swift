@@ -1491,3 +1491,48 @@ struct ClaudePluginCatalog: Sendable, Equatable {
         }
     }
 }
+
+// MARK: - Launch settings
+
+/// One `name=value` the CLI is started with (VS Code's
+/// `claudeCode.environmentVariables`).
+struct ClaudeEnvironmentVariable: Codable, Sendable, Equatable, Hashable {
+    var name: String
+    var value: String
+}
+
+/// How every Claude process is started: extra environment and an optional
+/// wrapper executable (VS Code's `environmentVariables` and
+/// `claudeProcessWrapper`).
+struct ClaudeLaunchSettings: Sendable, Equatable {
+    var environmentVariables: [ClaudeEnvironmentVariable] = []
+    /// Started as `wrapper <claude> <arguments…>`; empty for none.
+    var processWrapper: String = ""
+
+    /// The user's variables over `environment`, as the extension sets them:
+    /// nameless entries are skipped, and `CLAUDE_CONFIG_DIR` counts only as
+    /// an absolute path.
+    func apply(to environment: inout [String: String]) {
+        for variable in environmentVariables {
+            let name = variable.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            if name == "CLAUDE_CONFIG_DIR" {
+                let path = (variable.value as NSString).expandingTildeInPath
+                if path.hasPrefix("/") { environment[name] = path }
+                continue
+            }
+            environment[name] = variable.value
+        }
+    }
+
+    /// The executable and arguments that run `claude arguments` — through
+    /// the wrapper when one is set. Nil when there is nothing to run.
+    func command(binary: String?, arguments: [String]) -> (executable: String, arguments: [String])? {
+        let wrapper = (processWrapper.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+        if !wrapper.isEmpty {
+            return (wrapper, (binary.map { [$0] } ?? []) + arguments)
+        }
+        guard let binary else { return nil }
+        return (binary, arguments)
+    }
+}

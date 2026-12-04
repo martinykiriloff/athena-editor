@@ -43,7 +43,7 @@ extension AppState {
         do {
             let input = try JSONEncoder().encode(request)
             let reply = try await claudeCLICommandService.edit(subcommand, request: input,
-                                                               in: workspace?.rootURL, account: activeClaudeAccount)
+                                                               in: workspace?.rootURL, account: activeClaudeAccount, launch: claudeLaunchSettings)
             // The session re-reads its settings shortly after the file changes.
             let clock = ContinuousClock()
             try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(400)))

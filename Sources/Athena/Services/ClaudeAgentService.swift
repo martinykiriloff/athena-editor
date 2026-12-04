@@ -26,6 +26,8 @@ struct ClaudeAgentConfig: Sendable {
     /// whose events someone answers may: the CLI waits for each
     /// `hook_callback` reply.
     var registerIDEHooks: Bool = false
+    /// Extra environment and the process wrapper (settings).
+    var launch = ClaudeLaunchSettings()
 }
 
 // MARK: - Errors
@@ -80,7 +82,8 @@ actor ClaudeAgentService {
         stop()
 
         let extraPaths = Self.searchPaths
-        guard let binary = Self.resolveBinary(config.account.binaryName, extraPaths: extraPaths) else {
+        let binary = Self.resolveBinary(config.account.binaryName, extraPaths: extraPaths)
+        guard let command = config.launch.command(binary: binary, arguments: Self.arguments(for: config)) else {
             throw ClaudeAgentError.binaryNotFound(config.account.binaryName)
         }
 
@@ -89,8 +92,8 @@ actor ClaudeAgentService {
         let outPipe = Pipe()
         let errPipe = Pipe()
 
-        process.executableURL  = URL(fileURLWithPath: binary)
-        process.arguments      = Self.arguments(for: config)
+        process.executableURL  = URL(fileURLWithPath: command.executable)
+        process.arguments      = command.arguments
         process.standardInput  = inPipe
         process.standardOutput = outPipe
         process.standardError  = errPipe
@@ -658,11 +661,6 @@ actor ClaudeAgentService {
         let basePath = env["PATH"] ?? "/usr/bin:/bin"
         env["PATH"] = (extraPaths + [basePath]).joined(separator: ":")
 
-        // The "work" account is just a second CLI config root — the same
-        // mechanism the `claude-work` shell function uses.
-        if let configDir = config.account.configDirectory {
-            env["CLAUDE_CONFIG_DIR"] = configDir
-        }
         // Identify Athena in the CLI's telemetry/user-agent surface.
         env["CLAUDE_CODE_ENTRYPOINT"] = "athena"
         // SDK sessions only snapshot files before edits when asked; those
@@ -671,6 +669,13 @@ actor ClaudeAgentService {
         // Questions may carry a markdown preview per option, as the
         // extension asks for (toolConfig.askUserQuestion.previewFormat).
         env["CLAUDE_CODE_QUESTION_PREVIEW_FORMAT"] = "markdown"
+        // The user's variables win over Athena's, as in the extension. The
+        // "work" account is a second CLI config root (as the `claude-work`
+        // shell function does), and it wins over theirs.
+        config.launch.apply(to: &env)
+        if let configDir = config.account.configDirectory {
+            env["CLAUDE_CONFIG_DIR"] = configDir
+        }
         return withoutParentSession(env)
     }
 

@@ -18,15 +18,19 @@ actor ClaudeCLICommandService {
     /// failure, with `secrets` blanked out.
     @discardableResult
     func run(_ arguments: [String], in directory: URL?, account: ClaudeAccount,
+             launch: ClaudeLaunchSettings = ClaudeLaunchSettings(),
              secrets: [String] = [], input: Data? = nil) async throws -> String {
-        guard let binary = ClaudeAgentService.resolveBinary(account.binaryName, extraPaths: ClaudeAgentService.searchPaths) else {
+        let binary = ClaudeAgentService.resolveBinary(account.binaryName, extraPaths: ClaudeAgentService.searchPaths)
+        guard let command = launch.command(binary: binary, arguments: arguments) else {
             throw ClaudeCLICommandError.binaryNotFound
         }
-        var environment = ClaudeAgentService.withoutParentSession(ProcessInfo.processInfo.environment)
+        var environment = ProcessInfo.processInfo.environment
+        launch.apply(to: &environment)
         if let config = account.configDirectory { environment["CLAUDE_CONFIG_DIR"] = config }
+        environment = ClaudeAgentService.withoutParentSession(environment)
 
-        let (status, output) = await Self.execute(binary: binary, arguments: arguments, directory: directory,
-                                                  environment: environment, input: input)
+        let (status, output) = await Self.execute(binary: command.executable, arguments: command.arguments,
+                                                  directory: directory, environment: environment, input: input)
         guard status != 0 else { return output }
         var message = output.trimmingCharacters(in: .whitespacesAndNewlines)
         if message.hasPrefix("Error:") { message = String(message.dropFirst(6)).trimmingCharacters(in: .whitespaces) }
@@ -87,8 +91,8 @@ actor ClaudeCLICommandService {
     /// extension edits permission rules, hooks, memory and sandbox settings.
     /// Returns the reply: the last line of output that parses as JSON.
     func edit(_ subcommand: String, request input: Data, in directory: URL?,
-              account: ClaudeAccount) async throws -> JSONValue? {
-        let output = try await run([subcommand, "--json"], in: directory, account: account, input: input)
+              account: ClaudeAccount, launch: ClaudeLaunchSettings = ClaudeLaunchSettings()) async throws -> JSONValue? {
+        let output = try await run([subcommand, "--json"], in: directory, account: account, launch: launch, input: input)
         for line in output.split(separator: "\n").reversed() {
             if let reply = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) { return reply }
         }

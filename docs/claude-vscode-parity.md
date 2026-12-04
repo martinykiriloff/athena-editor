@@ -122,7 +122,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Focus last message (bindable command) | ✅ | — |
 | Diagnostics for Claude: new problems after each edit reported back | ✅ (as the extension's PostToolUse hook; the getDiagnostics MCP tool not yet) | `hook_callback` |
 | Save files before Claude reads/writes them (autosave setting) | ✅ | `hook_callback` (PreToolUse) |
-| Environment variables, process wrapper (settings) | ❌ | launch |
+| Environment variables, process wrapper (settings) | ✅ (applied to the session and every `claude …` command; `CLAUDE_CONFIG_DIR` only as an absolute path; the work account's root wins) | launch |
 | Bypass mode only when allowed (setting) | ✅ | — |
 | Initial permission mode (setting) | ✅ | — |
 | Open Claude in the terminal | ✅ | — |

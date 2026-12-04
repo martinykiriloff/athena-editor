@@ -46,7 +46,7 @@ extension AppState {
         guard let input = try? JSONSerialization.data(withJSONObject: request) else { return "Invalid rule" }
         do {
             let reply = try await claudeCLICommandService.edit("edit-permission-rules", request: input,
-                                                               in: workspace?.rootURL, account: activeClaudeAccount)
+                                                               in: workspace?.rootURL, account: activeClaudeAccount, launch: claudeLaunchSettings)
             refreshClaudePermissionRules()
             let warnings = (reply?["warnings"]?.arrayValue ?? []).compactMap(\.stringValue)
             return warnings.isEmpty ? nil : warnings.joined(separator: "\n")

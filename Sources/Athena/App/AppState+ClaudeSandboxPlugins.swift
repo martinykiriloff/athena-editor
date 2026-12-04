@@ -33,7 +33,7 @@ extension AppState {
             do {
                 let input = try JSONEncoder().encode(edit)
                 _ = try await claudeCLICommandService.edit("edit-sandbox-settings", request: input,
-                                                           in: workspace?.rootURL, account: activeClaudeAccount)
+                                                           in: workspace?.rootURL, account: activeClaudeAccount, launch: claudeLaunchSettings)
                 let clock = ContinuousClock()
                 try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(400)))
                 refreshClaudeSandbox()
@@ -55,7 +55,7 @@ extension AppState {
         Task {
             do {
                 let output = try await claudeCLICommandService.run(["plugin", "list", "--json", "--available"],
-                                                                   in: workspace?.rootURL, account: activeClaudeAccount)
+                                                                   in: workspace?.rootURL, account: activeClaudeAccount, launch: claudeLaunchSettings)
                 let json = try JSONDecoder().decode(JSONValue.self, from: Data(output.utf8))
                 claudePluginCatalog = ClaudePluginCatalog(json: json)
             } catch {
@@ -73,7 +73,7 @@ extension AppState {
             defer { claudePluginBusy[pluginId] = nil }
             do {
                 let output = try await claudeCLICommandService.run(["plugin"] + args + ["--json"],
-                                                                   in: workspace?.rootURL, account: activeClaudeAccount)
+                                                                   in: workspace?.rootURL, account: activeClaudeAccount, launch: claudeLaunchSettings)
                 if let reply = Self.lastJSONLine(output), let shown = reply["shownCommand"],
                    let sha = shown["sha256"]?.stringValue {
                     claudePluginPendingCommand = ClaudePluginPendingCommand(

@@ -99,7 +99,7 @@ extension AppState {
         } + [draft.target]
         do {
             try await claudeCLICommandService.run(draft.addArguments, in: workspace?.rootURL,
-                                                  account: activeClaudeAccount, secrets: secrets)
+                                                  account: activeClaudeAccount, launch: claudeLaunchSettings, secrets: secrets)
         } catch {
             return Self.claudeMCPFailureText(error)
         }

@@ -604,7 +604,13 @@ struct SettingsView: View {
                         appState.persistSetting(v, for: "claudeSpinnerVerbsReplace")
                     }
             }
-            Text("The selection, or else the open file's name, goes with each message to the Claude panel. Remove it for one message with the X beside it. Focus view (⌃⌥F) shows only your prompts and Claude's replies; activity folds into one line per run. Message times follow the CLI's timeFormat and timeZone settings.")
+            SettingRow("Environment Variables") {
+                ClaudeEnvironmentVariablesEditor()
+            }
+            SettingRow("Claude Process Wrapper") {
+                ClaudeProcessWrapperField()
+            }
+            Text("The selection, or else the open file's name, goes with each message to the Claude panel. Remove it for one message with the X beside it. Focus view (⌃⌥F) shows only your prompts and Claude's replies; activity folds into one line per run. Message times follow the CLI's timeFormat and timeZone settings. Environment variables and the process wrapper (run as wrapper <claude> <arguments>) apply to sessions started after a change; prefer the env block of Claude's settings.json.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -992,7 +998,7 @@ enum SettingsIndex {
                  "Allow Bypass Permissions Mode", "Archive Inactive Sessions (days)",
                  "Autosave Before Claude Reads or Writes", "Use Ctrl/Cmd+Enter to Send",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
-                 "Use Only My Spinner Verbs"])
+                 "Use Only My Spinner Verbs", "Environment Variables", "Claude Process Wrapper"])
 
     static func languageServerLabel(_ language: Language) -> String { "\(language.displayName) Server" }
     static let languageServers = SettingsIndexEntry(
