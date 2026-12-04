@@ -404,6 +404,25 @@ final class AppState {
     var claudeScrollTarget: String?
     /// Where bookmarks are kept; tests point it at a temporary folder.
     @ObservationIgnored var claudeBookmarkService = ClaudeBookmarkService()
+    /// When each message was sent, with a line where the day changes
+    /// (VS Code's `showMessageTimestamps`).
+    var claudeShowMessageTimestamps: Bool = true
+    /// Focus view: only your prompts and Claude's replies; activity folds
+    /// (VS Code's `focusView`, ⌃⌥F).
+    var claudeFocusView: Bool = false
+    /// Folds opened in Focus view, by fold key.
+    var claudeExpandedFolds: Set<String> = []
+    /// Jump to the bottom when you send (VS Code's `scrollToBottomOnSend`).
+    var claudeScrollToBottomOnSend: Bool = true
+    /// The working indicator's words (VS Code's `spinnerVerbs`): yours added
+    /// to the built-in ones, or replacing them.
+    var claudeSpinnerVerbsReplace: Bool = false
+    var claudeSpinnerVerbs: [String] = []
+    /// The CLI's own status word ("compacting"), for the working indicator.
+    var claudeCLIStatus: String?
+    /// The CLI's `timeFormat` / `timeZone` settings, for message times.
+    var claudeTimeFormat: ClaudeTimeFormat = .auto
+    var claudeTimeZone: TimeZone = .current
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,
@@ -1305,6 +1324,11 @@ final class AppState {
         async let cas  = settingsService.value(for: "claudeAttachSelection", default: true)
         async let caof = settingsService.value(for: "claudeAttachOpenFile", default: true)
         async let cipm = settingsService.value(for: "claudeInitialPermissionMode", default: ClaudePermissionMode.normal.rawValue)
+        async let csmt = settingsService.value(for: "claudeShowMessageTimestamps", default: true)
+        async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
+        async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
+        async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
+        async let csv  = settingsService.value(for: "claudeSpinnerVerbs", default: [String]())
         ghostTextProvider = GhostTextProvider(rawValue: await gtp) ?? .none
         await loadLanguageServerOverrides()
         // An empty string is a valid `Codable` decode, not a missing key, so
@@ -1333,6 +1357,11 @@ final class AppState {
         claudeAttachSelection = await cas
         claudeAttachOpenFile = await caof
         claudeInitialPermissionMode = ClaudePermissionMode(rawValue: await cipm) ?? .normal
+        claudeShowMessageTimestamps = await csmt
+        claudeFocusView = await cfv
+        claudeScrollToBottomOnSend = await csbs
+        claudeSpinnerVerbsReplace = await csvr
+        claudeSpinnerVerbs = await csv
         // Only before a session exists — never yank a live session's mode.
         if claudeSessionInfo == nil && claudeTimeline.isEmpty {
             claudePermissionMode = claudeInitialPermissionMode
@@ -3515,6 +3544,8 @@ final class AppState {
         if binding.action == .claudeInsertMention, !(NSApp.keyWindow?.firstResponder is AthenaTextView) { return false }
         // Shift+Tab cycles Claude's mode only from its input; elsewhere it outdents.
         if binding.action == .claudeCycleMode, !claudeComposerHasKeyFocus { return false }
+        // ⌃⌥F belongs to Claude only while its panel is open.
+        if binding.action == .claudeToggleFocusView, !showClaudePanel { return false }
         Task { await self.perform(binding.action) }
         return true
     }
@@ -3580,6 +3611,8 @@ final class AppState {
             claudeFocusRequest += 1
         case .claudeCycleMode:
             cycleClaudePermissionMode()
+        case .claudeToggleFocusView:
+            setClaudeFocusView(!claudeFocusView)
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:

@@ -163,4 +163,29 @@ struct ClaudePanelSnapshotTests {
         state.claudeShowBookmarks = true
         try await render(ClaudePanel(), state: state, name: "reply-actions", size: CGSize(width: 380, height: 420))
     }
+
+    @Test func focusViewTimestampsAndSpinner() async throws {
+        let state = makeState()
+        state.claudeSessionInfo = ClaudeSessionInfo()
+        let start = Date(timeIntervalSince1970: 1_796_396_709)
+        func tool(_ id: String, _ name: String, _ status: ClaudeToolStatus) -> ClaudeTimelineItem {
+            var call = ClaudeToolCall(id: id, name: name)
+            call.status = status
+            return .init(id: "tool:\(id)", kind: .tool(call))
+        }
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "Why does checkout fail?", attachments: [], contexts: []), timestamp: start),
+            tool("t1", "Read", .success), tool("t2", "Grep", .success), tool("t3", "Bash", .failed),
+            .init(id: "a1", kind: .assistant(text: "The cart total is computed **before** the discount.", isStreaming: false),
+                  messageUuid: "m1", timestamp: start.addingTimeInterval(42)),
+            .init(id: "u2", kind: .user(text: "Fix it", attachments: [], contexts: []), timestamp: start.addingTimeInterval(90_000)),
+            .init(id: "a2", kind: .assistant(text: "On it.", isStreaming: false), timestamp: start.addingTimeInterval(90_010)),
+            tool("t4", "Edit", .running),
+        ]
+        state.claudeIsStreaming = true
+        state.claudeFocusView = true
+        try await render(ClaudePanel(), state: state, name: "focus-view", size: CGSize(width: 380, height: 520))
+        state.claudeFocusView = false
+        try await render(ClaudePanel(), state: state, name: "timestamps", size: CGSize(width: 380, height: 640))
+    }
 }

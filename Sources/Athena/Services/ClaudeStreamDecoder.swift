@@ -99,8 +99,9 @@ struct ClaudeStreamDecoder: Sendable {
             return [.sessionInit(Self.sessionInfo(from: message))]
 
         case "status":
-            guard let status = message["status"]?.stringValue else { return [] }
-            return [.status(status)]
+            // `status: null` ends the previous one (compaction finished).
+            guard message["status"] != nil else { return [] }
+            return [.status(message["status"]?.stringValue ?? "")]
 
         case "permission_denied":
             let toolUseId = message["tool_use_id"]?.stringValue ?? ""

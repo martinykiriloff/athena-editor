@@ -22,8 +22,15 @@ struct ClaudeReplyRow: View {
         VStack(alignment: .leading, spacing: 0) {
             AssistantTextRow(text: text, isStreaming: isStreaming)
             if showsActions {
-                ClaudeReplyActions(item: item)
-                    .opacity(isHovered || isMarked ? 1 : 0)
+                HStack(spacing: 0) {
+                    ClaudeReplyActions(item: item)
+                        .opacity(isHovered || isMarked ? 1 : 0)
+                    if appState.claudeShowMessageTimestamps, let date = item.timestamp {
+                        ClaudeMessageStamp(date: date)
+                            .padding(.trailing, appState.sf(14))
+                            .padding(.bottom, appState.sf(4))
+                    }
+                }
             }
         }
         .onHover { isHovered = $0 }

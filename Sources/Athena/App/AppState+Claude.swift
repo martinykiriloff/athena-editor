@@ -131,6 +131,8 @@ extension AppState {
         claudeShowBookmarks = false
         claudeExport = nil
         claudeFeedbackFormOpen = false
+        claudeExpandedFolds = []
+        claudeCLIStatus = nil
     }
 
     /// The conversation to resume when a message arrives with no process
@@ -781,6 +783,7 @@ extension AppState {
             claudeSessionInfo = info
             claudeLastSessionId = info.sessionId.isEmpty ? claudeLastSessionId : info.sessionId
             reloadClaudeBookmarks()
+            refreshClaudeTimeSettings()
             claudeStatus = ""
             // The CLI may start in another mode than asked (settings, policy).
             if let mode = ClaudePermissionMode(cliValue: info.permissionMode), mode != claudePermissionMode {
@@ -882,7 +885,8 @@ extension AppState {
             }
 
         case .status(let status):
-            claudeStatus = Self.claudeStatusLabel(status)
+            claudeCLIStatus = status.isEmpty ? nil : status
+            if !status.isEmpty { claudeStatus = Self.claudeStatusLabel(status) }
 
         case .notice(let text, let level):
             appendClaudeNotice(text, level: level)
@@ -939,6 +943,7 @@ extension AppState {
     /// Closes out a turn: records cost, marks streaming blocks final, and
     /// releases the next queued message.
     private func finishClaudeTurn(_ result: ClaudeTurnResult) {
+        claudeCLIStatus = nil
         claudeSessionCostUSD += result.costUSD
         claudeSessionTokens  += result.outputTokens + result.inputTokens
 

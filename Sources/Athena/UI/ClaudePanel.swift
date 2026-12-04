@@ -230,20 +230,29 @@ struct ClaudePanel: View {
                         historyLoadingRow
                     } else if appState.claudeTimeline.isEmpty {
                         emptyState
+                    } else if appState.claudeFocusView {
+                        focusTimeline
                     } else {
+                        let dayLines = appState.claudeDayLines
                         ForEach(appState.claudeTimeline) { item in
-                            row(for: item)
-                                .id(item.id)
+                            VStack(alignment: .leading, spacing: 0) {
+                                if let line = dayLines[item.id] { ClaudeDayLine(text: line) }
+                                row(for: item)
+                            }
+                            .id(item.id)
                         }
                     }
-                    if appState.claudeIsStreaming && !appState.claudeStatus.isEmpty {
-                        statusRow
+                    if appState.claudeIsStreaming {
+                        ClaudeWorkingIndicator()
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding(.vertical, appState.sf(8))
             }
             .onChange(of: appState.claudeTimeline.count) { _, _ in
+                // A sent prompt leaves the view where it was when
+                // `scrollToBottomOnSend` is off.
+                if case .user = appState.claudeTimeline.last?.kind, !appState.claudeScrollToBottomOnSend { return }
                 withAnimation(AccessibilityPrefs.animation(.easeOut(duration: 0.15))) { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .onChange(of: appState.claudeTimeline.last?.kind) { _, _ in
@@ -254,6 +263,37 @@ struct ClaudePanel: View {
                 guard let target else { return }
                 withAnimation(AccessibilityPrefs.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(target, anchor: .top) }
                 appState.claudeScrollTarget = nil
+            }
+        }
+    }
+
+    /// Focus view: prompts and replies, with each run of activity folded.
+    @ViewBuilder
+    private var focusTimeline: some View {
+        let byId = Dictionary(appState.claudeTimeline.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let dayLines = appState.claudeDayLines
+        ForEach(appState.claudeFocusEntries) { entry in
+            switch entry {
+            case .item(let id):
+                if let item = byId[id] {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let line = dayLines[id] { ClaudeDayLine(text: line) }
+                        row(for: item)
+                    }
+                    .id(id)
+                }
+            case .fold(let fold):
+                let open = appState.claudeExpandedFolds.contains(fold.key)
+                VStack(alignment: .leading, spacing: 0) {
+                    ClaudeFoldRow(fold: fold, isExpanded: open)
+                    if open {
+                        ForEach(fold.itemIds, id: \.self) { id in
+                            if let item = byId[id] { row(for: item).id(id) }
+                        }
+                        ClaudeFoldEndRow(fold: fold)
+                    }
+                }
+                .id(entry.id)
             }
         }
     }
@@ -304,18 +344,6 @@ struct ClaudePanel: View {
         case .summary(let result):
             ClaudeTurnSummaryRow(result: result)
         }
-    }
-
-    private var statusRow: some View {
-        HStack(spacing: appState.sf(6)) {
-            ProgressView().controlSize(.mini).scaleEffect(0.6)
-            Text(appState.claudeStatus)
-                .font(.system(size: appState.sf(10.5)))
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .padding(.horizontal, appState.sf(14))
-        .padding(.vertical, appState.sf(4))
     }
 
     /// Shown while a reopened conversation's earlier turns are read.
@@ -1056,6 +1084,10 @@ private struct UserTurnRow: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if appState.claudeShowMessageTimestamps, let date = item.timestamp {
+                ClaudeMessageStamp(date: date)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.horizontal, appState.sf(10))

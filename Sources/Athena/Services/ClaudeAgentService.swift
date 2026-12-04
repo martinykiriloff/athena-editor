@@ -275,6 +275,13 @@ actor ClaudeAgentService {
         return ClaudeRewindResult(json: response)
     }
 
+    // MARK: - Settings
+
+    /// The CLI's settings: `effective` (merged) and where each came from.
+    func settings() async throws -> JSONValue {
+        try await request(subtype: "get_settings", fields: [:])
+    }
+
     // MARK: - Feedback and export
 
     /// Rates one reply (`surface` is where the thumbs were: "assistant_text").

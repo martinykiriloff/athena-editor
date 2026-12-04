@@ -120,7 +120,7 @@ struct ClaudeComposerTests {
     /// The extension's shortcuts are bound by default and collide with nothing.
     @Test func claudeShortcutsAreUniqueDefaults() {
         let defaults = KeyBinding.vscodeDefaults
-        for action in [KeyAction.claudeFocusInput, .claudeNewConversation, .claudeInsertMention, .claudeCycleMode] {
+        for action in [KeyAction.claudeFocusInput, .claudeNewConversation, .claudeInsertMention, .claudeCycleMode, .claudeToggleFocusView] {
             let combo = defaults.first { $0.action == action }?.combo
             #expect(combo != nil, "\(action) has no default")
             #expect(defaults.filter { $0.combo == combo }.count == 1, "\(action) collides")

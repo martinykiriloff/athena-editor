@@ -24,10 +24,10 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Rate a response: good / bad; bad opens the feedback form | ✅ (the extension also applies a server-side experiment flag Athena can't read) | `message_rated`, `submit_feedback` |
 | Bookmark responses; bookmarks panel | ✅ | — |
 | Export conversation: copy as plain text or save to a file (`/export`) | ✅ | `export_conversation` |
-| Message timestamps, date line when the day changes (setting) | ❌ | — |
-| Focus view: hide tool calls and activity (⌃⌥F, setting) | ❌ | — |
-| Spinner verbs while working; custom verbs (setting) | ❌ | — |
-| Scroll to bottom on send (setting) | 🟡 | — |
+| Message timestamps, date line when the day changes (setting; CLI `timeFormat` presets) | ✅ (strftime patterns read as auto) | `get_settings` |
+| Focus view: activity folds, live indicator names the running tool (⌃⌥F, setting) | ✅ (subagent agent rows inside folds not yet) | — |
+| Spinner verbs while working; custom verbs (setting) | ✅ | `status` |
+| Scroll to bottom on send (setting) | ✅ | — |
 | Thinking blocks, collapsible, token count | 🟡 | — |
 | Compaction: "Compacted chat" marker, compact now from the usage ring | ❌ | `/compact` |
 | Error banners with "Copy error" | 🟡 | — |

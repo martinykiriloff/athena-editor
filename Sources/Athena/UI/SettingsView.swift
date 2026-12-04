@@ -547,7 +547,42 @@ struct SettingsView: View {
                     appState.persistSetting(v.rawValue, for: "claudeInitialPermissionMode")
                 }
             }
-            Text("The selection, or else the open file's name, goes with each message to the Claude panel. Remove it for one message with the X beside it.")
+            SettingRow("Show Message Timestamps") {
+                Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
+                    .onChange(of: appState.claudeShowMessageTimestamps) { _, v in
+                        appState.persistSetting(v, for: "claudeShowMessageTimestamps")
+                    }
+            }
+            SettingRow("Focus View") {
+                Toggle("Focus View", isOn: Binding(
+                    get: { appState.claudeFocusView },
+                    set: { appState.setClaudeFocusView($0) }
+                ))
+            }
+            SettingRow("Scroll to Bottom on Send") {
+                Toggle("Scroll to Bottom on Send", isOn: Bindable(appState).claudeScrollToBottomOnSend)
+                    .onChange(of: appState.claudeScrollToBottomOnSend) { _, v in
+                        appState.persistSetting(v, for: "claudeScrollToBottomOnSend")
+                    }
+            }
+            SettingRow("Spinner Verbs") {
+                TextField("Comma-separated, e.g. Shipping, Polishing", text: Binding(
+                    get: { appState.claudeSpinnerVerbs.joined(separator: ", ") },
+                    set: { text in
+                        let verbs = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                        appState.claudeSpinnerVerbs = verbs
+                        appState.persistSetting(verbs.filter { !$0.isEmpty }, for: "claudeSpinnerVerbs")
+                    }
+                ))
+                .frame(width: 260)
+            }
+            SettingRow("Use Only My Spinner Verbs") {
+                Toggle("Use Only My Spinner Verbs", isOn: Bindable(appState).claudeSpinnerVerbsReplace)
+                    .onChange(of: appState.claudeSpinnerVerbsReplace) { _, v in
+                        appState.persistSetting(v, for: "claudeSpinnerVerbsReplace")
+                    }
+            }
+            Text("The selection, or else the open file's name, goes with each message to the Claude panel. Remove it for one message with the X beside it. Focus view (⌃⌥F) shows only your prompts and Claude's replies; activity folds into one line per run. Message times follow the CLI's timeFormat and timeZone settings.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -931,7 +966,9 @@ enum SettingsIndex {
     static let ghostText = SettingsIndexEntry(title: "Predictive Completion (Ghost Text)", labels: ["Provider"])
     static let claudeCode = SettingsIndexEntry(
         title: "Claude Code",
-        labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode"])
+        labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode",
+                 "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
+                 "Use Only My Spinner Verbs"])
 
     static func languageServerLabel(_ language: Language) -> String { "\(language.displayName) Server" }
     static let languageServers = SettingsIndexEntry(
