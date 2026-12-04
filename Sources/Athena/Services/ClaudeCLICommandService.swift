@@ -82,9 +82,7 @@ actor ClaudeCLICommandService {
                 continuation.resume(returning: handle.readDataToEndOfFile())
             }
         }
-        var status: Int32 = -1
-        for await code in termination { status = code }
-        return (status, String(decoding: data, as: UTF8.self))
+        return (await ProcessCapture.exitStatus(termination), String(decoding: data, as: UTF8.self))
     }
 
     /// `claude <subcommand> --json` with `request` on stdin — how the

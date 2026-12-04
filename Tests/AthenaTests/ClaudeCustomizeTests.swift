@@ -149,3 +149,40 @@ struct ClaudeLaunchSettingsTests {
         #expect(recorded.hasSuffix("--version\n"))
     }
 }
+
+@Suite("Claude shortcut settings")
+@MainActor
+struct ClaudeShortcutSettingsTests {
+
+    @Test func commandNStartsAConversationOnlyWhenTurnedOnAndClaudeHasFocus() async {
+        let state = AppState()
+        state.showClaudePanel = true
+        state.claudeInputFocused = true
+        let before = state.claudeConversations.count
+
+        await state.perform(.newFile)
+        #expect(state.claudeConversations.count == before, "off by default, as in the extension")
+
+        state.claudeNewConversationShortcut = true
+        await state.perform(.newFile)
+        #expect(state.claudeConversations.count == before + 1)
+
+        state.claudeInputFocused = false
+        await state.perform(.newFile)
+        #expect(state.claudeConversations.count == before + 1, "a new file when Claude isn't focused")
+        // The new tab started a CLI; it is the active one, which
+        // resetClaudeConversations keeps — stop it too.
+        state.resetClaudeConversations()
+        state.resetClaudeSession()
+    }
+
+    @Test func reopenShortcutCanBeTurnedOff() async {
+        let state = AppState()
+        state.claudeClosedSessionIds = ["s1"]
+        state.claudeLastClosedWasConversation = true
+        state.claudeReopenClosedSessionShortcut = false
+        await state.perform(.reopenClosedTab)
+        #expect(state.claudeClosedSessionIds == ["s1"], "falls through to reopening a closed editor")
+        #expect(state.statusMessage == "No closed editors to reopen")
+    }
+}

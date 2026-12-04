@@ -64,34 +64,16 @@ actor PackageVersionService {
 
     /// `npm view <name> version`, through a login shell so nvm/volta/brew
     /// installs are on PATH. The name travels as `$0`, never interpolated.
-    /// stdout is drained on a GCD thread before waiting for exit.
     private static func npmView(_ name: String, in directory: URL) async -> String? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            DispatchQueue.global(qos: .utility).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                process.arguments = ["-l", "-c", "npm view --fetch-retries=0 --fetch-timeout=8000 \"$0\" version", name]
-                process.currentDirectoryURL = directory
-                let out = Pipe()
-                process.standardOutput = out
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                do { try process.run() } catch {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                let text = String(data: data, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard process.terminationStatus == 0, let text, !text.isEmpty,
-                      text.range(of: #"^\d+\.\d+\.\d+[\w.+-]*$"#, options: .regularExpression) != nil
-                else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: text)
-            }
-        }
+        guard let result = try? await ProcessCapture.run(
+            executable: URL(fileURLWithPath: "/bin/zsh"),
+            arguments: ["-l", "-c", "npm view --fetch-retries=0 --fetch-timeout=8000 \"$0\" version", name],
+            cwd: directory)
+        else { return nil }
+        let text = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard result.status == 0, !text.isEmpty,
+              text.range(of: #"^\d+\.\d+\.\d+[\w.+-]*$"#, options: .regularExpression) != nil
+        else { return nil }
+        return text
     }
 }

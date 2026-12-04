@@ -604,6 +604,18 @@ struct SettingsView: View {
                         appState.persistSetting(v, for: "claudeSpinnerVerbsReplace")
                     }
             }
+            SettingRow("Use ⌘N for a New Conversation") {
+                Toggle("Use ⌘N for a New Conversation", isOn: Bindable(appState).claudeNewConversationShortcut)
+                    .onChange(of: appState.claudeNewConversationShortcut) { _, v in
+                        appState.persistSetting(v, for: "claudeNewConversationShortcut")
+                    }
+            }
+            SettingRow("Use ⇧⌘T to Reopen a Closed Claude Tab") {
+                Toggle("Use ⇧⌘T to Reopen a Closed Claude Tab", isOn: Bindable(appState).claudeReopenClosedSessionShortcut)
+                    .onChange(of: appState.claudeReopenClosedSessionShortcut) { _, v in
+                        appState.persistSetting(v, for: "claudeReopenClosedSessionShortcut")
+                    }
+            }
             SettingRow("Environment Variables") {
                 ClaudeEnvironmentVariablesEditor()
             }
@@ -998,7 +1010,8 @@ enum SettingsIndex {
                  "Allow Bypass Permissions Mode", "Archive Inactive Sessions (days)",
                  "Autosave Before Claude Reads or Writes", "Use Ctrl/Cmd+Enter to Send",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
-                 "Use Only My Spinner Verbs", "Environment Variables", "Claude Process Wrapper"])
+                 "Use Only My Spinner Verbs", "Use ⌘N for a New Conversation", "Use ⇧⌘T to Reopen a Closed Claude Tab",
+                 "Environment Variables", "Claude Process Wrapper"])
 
     static func languageServerLabel(_ language: Language) -> String { "\(language.displayName) Server" }
     static let languageServers = SettingsIndexEntry(

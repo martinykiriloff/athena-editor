@@ -587,7 +587,7 @@ extension AppState {
     /// Claude's text field has the keyboard (not the editor, not the review).
     var claudeComposerHasKeyFocus: Bool {
         claudeInputFocused && showClaudePanel
-            && !(NSApp.keyWindow?.firstResponder is AthenaTextView)
+            && !(NSApp?.keyWindow?.firstResponder is AthenaTextView)
     }
 
     /// Interrupts the running turn and drops anything queued behind it.

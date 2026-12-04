@@ -361,6 +361,12 @@ final class AppState {
     /// Environment every Claude process starts with (VS Code's
     /// `environmentVariables`); new sessions pick changes up.
     var claudeEnvironmentVariables: [ClaudeEnvironmentVariable] = []
+    /// ⌘N in the Claude panel starts a new conversation (VS Code's
+    /// `enableNewConversationShortcut`, off by default).
+    var claudeNewConversationShortcut: Bool = false
+    /// ⇧⌘T reopens a just-closed Claude tab (VS Code's
+    /// `enableReopenClosedSessionShortcut`, on by default).
+    var claudeReopenClosedSessionShortcut: Bool = true
     /// Executable that launches the CLI (VS Code's `claudeProcessWrapper`).
     var claudeProcessWrapper: String = ""
     var claudeLaunchSettings: ClaudeLaunchSettings {
@@ -1522,6 +1528,8 @@ final class AppState {
         async let cces = settingsService.value(for: "claudeUseCtrlEnterToSend", default: false)
         async let cenv = settingsService.value(for: "claudeEnvironmentVariables", default: [ClaudeEnvironmentVariable]())
         async let cpw = settingsService.value(for: "claudeProcessWrapper", default: "")
+        async let cncs = settingsService.value(for: "claudeNewConversationShortcut", default: false)
+        async let crcs = settingsService.value(for: "claudeReopenClosedSessionShortcut", default: true)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1561,6 +1569,8 @@ final class AppState {
         claudeUseCtrlEnterToSend = await cces
         claudeEnvironmentVariables = await cenv
         claudeProcessWrapper = await cpw
+        claudeNewConversationShortcut = await cncs
+        claudeReopenClosedSessionShortcut = await crcs
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr
@@ -3761,12 +3771,19 @@ final class AppState {
         case .saveFile:
             await saveActiveTab()
         case .newFile:
-            openNewTab(in: focusedGroup)
+            // VS Code's enableNewConversationShortcut: ⌘N in Claude starts
+            // a new conversation instead of a new file.
+            if claudeNewConversationShortcut && claudeComposerHasKeyFocus {
+                await perform(.claudeNewConversation)
+            } else {
+                openNewTab(in: focusedGroup)
+            }
         case .closeTab:
             if let id = focusedTab?.id { closeTab(id) }
         case .reopenClosedTab:
-            // As the extension: only when a Claude tab was the last thing closed.
-            if claudeLastClosedWasConversation {
+            // As the extension: only when a Claude tab was the last thing
+            // closed, and its enableReopenClosedSessionShortcut is on.
+            if claudeReopenClosedSessionShortcut && claudeLastClosedWasConversation {
                 reopenClosedClaudeConversation()
             } else {
                 await reopenClosedTab()

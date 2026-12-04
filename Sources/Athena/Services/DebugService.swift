@@ -249,7 +249,7 @@ actor DebugService {
     // MARK: - DAP launch (Swift / Python / legacy Node via @vscode/js-debug)
 
     private func launchDAP(_ config: LaunchConfig, workspaceURL: URL?, breakpoints: [String: [Int]]) async throws {
-        let adapterPath = try resolveAdapter(for: config)
+        let adapterPath = try await resolveAdapter(for: config)
         try await dapClient.start(adapterPath: adapterPath, adapterArgs: adapterArguments(for: config))
 
         dapInitialized = false
@@ -995,9 +995,9 @@ actor DebugService {
 
     // MARK: - Adapter resolution (DAP)
 
-    private func resolveAdapter(for config: LaunchConfig) throws -> String {
+    private func resolveAdapter(for config: LaunchConfig) async throws -> String {
         switch config.type {
-        case "lldb", "swift":                    return try findLLDBDAP()
+        case "lldb", "swift":                    return try await findLLDBDAP()
         case "python":                           return try findPythonDebugPy()
         case "node", "typescript", "pwa-node":  return try findJSDebug()
         default:
@@ -1005,21 +1005,16 @@ actor DebugService {
         }
     }
 
-    private func findLLDBDAP() throws -> String {
+    private func findLLDBDAP() async throws -> String {
         for path in ["/usr/bin/lldb-dap", "/usr/local/bin/lldb-dap"] {
             if FileManager.default.fileExists(atPath: path) { return path }
         }
-        let xcrun = Process()
-        xcrun.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        xcrun.arguments = ["--find", "lldb-dap"]
-        let pipe = Pipe()
-        xcrun.standardOutput = pipe
-        xcrun.standardError  = Pipe()
-        try? xcrun.run()
-        xcrun.waitUntilExit()
-        if let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !out.isEmpty, FileManager.default.fileExists(atPath: out) { return out }
+        if let found = try? await ProcessCapture.run(
+            executable: URL(fileURLWithPath: "/usr/bin/xcrun"), arguments: ["--find", "lldb-dap"],
+            cwd: FileManager.default.temporaryDirectory) {
+            let out = found.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if found.status == 0, !out.isEmpty, FileManager.default.fileExists(atPath: out) { return out }
+        }
         throw DAPError.adapterNotFound("lldb-dap not found. Install Xcode command line tools.")
     }
 

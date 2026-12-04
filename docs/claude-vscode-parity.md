@@ -84,7 +84,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Rename session tab; generated titles | ✅ | `rename_session`, `generate_session_title` |
 | Mark unread/read; archive, unarchive, auto-archive after N days (setting) | ✅ | — |
 | Reopen closed session (⌘⇧T, only when a Claude tab was closed last) | ✅ | — |
-| New conversation in a new tab (⇧⌘Esc, header, menu, /new); Clear conversation in place | 🟡 (no ⌘N setting) | — |
+| New conversation in a new tab (⇧⌘Esc, header, menu, /new; ⌘N when the setting is on); Clear conversation in place; ⇧⌘T reopen setting | ✅ | — |
 | Resume past conversation | ✅ | `--resume` |
 | Continue after reload (setting) | 🟡 | — |
 | Worktrees: create, start a session in one | ❌ | git |

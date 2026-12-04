@@ -39,8 +39,10 @@ struct ProcessResult: Sendable {
 enum ProcessCapture {
 
     /// Runs `executable` and waits. Both pipes are drained on GCD threads
-    /// (never `FileHandle.bytes`, which stalls on a full pipe) before the
-    /// exit status is read. `GIT_CONFIG_*` is stripped, as the Makefile does,
+    /// (never `FileHandle.bytes`, which stalls on a full pipe) and the exit
+    /// status comes from a termination handler installed before `run()` —
+    /// `waitUntilExit()` on a GCD thread was seen never returning after the
+    /// child had exited. `GIT_CONFIG_*` is stripped, as the Makefile does,
     /// because the shell hook injects them. With `mergeStderr` the two
     /// streams share one pipe, in arrival order.
     static func run(
@@ -67,31 +69,42 @@ enum ProcessCapture {
         process.standardInput = FileHandle.nullDevice
 
         if let handle, !handle.attach(process) { throw CancellationError() }
+        // Before run(): a handler set after a fast exit never fires.
+        let termination = AsyncStream<Int32> { continuation in
+            process.terminationHandler = { finished in
+                continuation.yield(finished.terminationStatus)
+                continuation.finish()
+            }
+        }
         try process.run()
 
-        return await withCheckedContinuation { (continuation: CheckedContinuation<ProcessResult, Never>) in
+        async let outData = drain(outPipe)
+        async let errData = mergeStderr ? Data() : drain(errPipe)
+        let status = await exitStatus(termination)
+        return ProcessResult(
+            stdout: String(decoding: await outData, as: UTF8.self),
+            stderr: String(decoding: await errData, as: UTF8.self),
+            status: status)
+    }
+
+    /// The exit status, even for a cancelled caller: iterating the stream
+    /// directly would stop at cancellation and report -1 for a child that
+    /// is still running or succeeded.
+    static func exitStatus(_ termination: AsyncStream<Int32>) async -> Int32 {
+        await Task {
+            var status: Int32 = -1
+            for await code in termination { status = code }
+            return status
+        }.value
+    }
+
+    /// Everything the pipe carries until the writer closes it, read on a
+    /// GCD thread so no cooperative thread blocks.
+    private static func drain(_ pipe: Pipe) async -> Data {
+        let handle = pipe.fileHandleForReading
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                let group = DispatchGroup()
-                nonisolated(unsafe) var outData = Data()
-                nonisolated(unsafe) var errData = Data()
-                group.enter()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                    group.leave()
-                }
-                if !mergeStderr {
-                    group.enter()
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-                        group.leave()
-                    }
-                }
-                group.wait()
-                process.waitUntilExit()
-                continuation.resume(returning: ProcessResult(
-                    stdout: String(decoding: outData, as: UTF8.self),
-                    stderr: String(decoding: errData, as: UTF8.self),
-                    status: process.terminationStatus))
+                continuation.resume(returning: handle.readDataToEndOfFile())
             }
         }
     }

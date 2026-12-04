@@ -3670,10 +3670,10 @@ struct SFCCWebDAVUploadTests {
 
     /// The archive the sandbox expands must contain the cartridge folder
     /// itself, or the files land one level too high.
-    @Test func theArchiveIsRootedAtTheCartridgeFolder() throws {
+    @Test func theArchiveIsRootedAtTheCartridgeFolder() async throws {
         let root = try makeWorkspace()
         defer { try? FileManager.default.removeItem(at: root) }
-        let zip = try SFCCService.makeZip(of: root.appendingPathComponent("cartridges/app_shop"), named: "app_shop")
+        let zip = try await SFCCService.makeZip(of: root.appendingPathComponent("cartridges/app_shop"), named: "app_shop")
         defer { try? FileManager.default.removeItem(at: zip.deletingLastPathComponent()) }
 
         let list = Process()

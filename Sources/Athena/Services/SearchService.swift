@@ -161,21 +161,11 @@ actor SearchService {
         arguments: [String],
         continuation: AsyncStream<SearchResult>.Continuation
     ) async {
-        let process = Process()
-        process.executableURL = executableURL
-        process.arguments     = arguments
-
-        let pipe   = Pipe()
-        let errPipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError  = errPipe
-
-        do { try process.run() } catch { return }
-
-        let data   = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        let output = String(data: data, encoding: .utf8) ?? ""
+        guard let result = try? await ProcessCapture.run(
+            executable: executableURL, arguments: arguments,
+            cwd: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+        else { return }
+        let output = result.stdout
 
         for line in output.split(separator: "\n", omittingEmptySubsequences: true) {
             if Task.isCancelled { break }

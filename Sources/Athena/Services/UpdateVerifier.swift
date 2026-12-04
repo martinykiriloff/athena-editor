@@ -84,22 +84,13 @@ enum UpdateVerifier {
     }
 
     private static func runCodesign(arguments: [String]) async -> (Int32, String) {
-        await withCheckedContinuation { (cont: CheckedContinuation<(Int32, String), Never>) in
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-            proc.arguments = arguments
-            let pipe = Pipe()
-            proc.standardError = pipe
-            proc.standardOutput = pipe
-            do { try proc.run() } catch {
-                cont.resume(returning: (-1, error.localizedDescription)); return
-            }
-            // Drain before waiting so a full pipe cannot stall the child.
-            DispatchQueue.global().async {
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                proc.waitUntilExit()
-                cont.resume(returning: (proc.terminationStatus, String(decoding: data, as: UTF8.self)))
-            }
+        do {
+            let result = try await ProcessCapture.run(
+                executable: URL(fileURLWithPath: "/usr/bin/codesign"), arguments: arguments,
+                cwd: FileManager.default.temporaryDirectory, mergeStderr: true)
+            return (result.status, result.stdout)
+        } catch {
+            return (-1, error.localizedDescription)
         }
     }
 }

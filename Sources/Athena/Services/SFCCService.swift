@@ -94,7 +94,7 @@ actor SFCCService {
         // A zip left behind by an interrupted run would be expanded again.
         _ = try? await sendExpecting(request(archiveURL, method: "DELETE", connection: connection))
 
-        let localZip = try Self.makeZip(of: localDirectory, named: name)
+        let localZip = try await Self.makeZip(of: localDirectory, named: name)
         defer { try? FileManager.default.removeItem(at: localZip.deletingLastPathComponent()) }
 
         var put = request(archiveURL, method: "PUT", connection: connection)
@@ -119,27 +119,21 @@ actor SFCCService {
     ///
     /// Shells out to `/usr/bin/zip` rather than adding an archiving
     /// dependency, matching how every other external tool here is used.
-    nonisolated static func makeZip(of directory: URL, named name: String) throws -> URL {
+    nonisolated static func makeZip(of directory: URL, named name: String) async throws -> URL {
         let staging = FileManager.default.temporaryDirectory
             .appendingPathComponent("athena-sfcc-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let archive = staging.appendingPathComponent("\(name).zip")
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         // -r recurse, -q quiet, -X drop extra attributes the sandbox ignores.
-        process.arguments = ["-r", "-q", "-X", archive.path, directory.lastPathComponent,
-                             "-x", ".DS_Store", "-x", "*/.git/*", "-x", "*/node_modules/*"]
-        process.currentDirectoryURL = directory.deletingLastPathComponent()
-        let errorPipe = Pipe()
-        process.standardOutput = Pipe()
-        process.standardError = errorPipe
-        try process.run()
-        process.waitUntilExit()
+        let result = try await ProcessCapture.run(
+            executable: URL(fileURLWithPath: "/usr/bin/zip"),
+            arguments: ["-r", "-q", "-X", archive.path, directory.lastPathComponent,
+                        "-x", ".DS_Store", "-x", "*/.git/*", "-x", "*/node_modules/*"],
+            cwd: directory.deletingLastPathComponent())
 
-        guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: archive.path) else {
-            let message = String(decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            throw SFCCError.zipFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard result.status == 0, FileManager.default.fileExists(atPath: archive.path) else {
+            throw SFCCError.zipFailed(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return archive
     }
