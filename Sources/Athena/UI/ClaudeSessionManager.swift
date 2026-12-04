@@ -50,6 +50,12 @@ struct ClaudeSessionManager: View {
                 }
                 .buttonStyle(.plain)
                 .help("New group")
+                Button { appState.showClaudeWorktreeDialog() } label: {
+                    Image(systemName: "arrow.triangle.branch")
+                }
+                .buttonStyle(.plain)
+                .help("Create worktree")
+                .accessibilityLabel("Create worktree")
                 Button { appState.claudeSessionManagerOpen = false } label: { Image(systemName: "xmark") }
                     .buttonStyle(.plain)
                     .help("Close session manager")

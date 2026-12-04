@@ -29,6 +29,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case claudeToggleFocusView = "claude.toggleFocusView"
     case claudeFocusLastMessage = "claude.focusLastMessage"
     case claudeShowLogs     = "claude-vscode.showLogs"
+    case claudeCreateWorktree = "claude-vscode.createWorktree"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -154,6 +155,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .claudeToggleFocusView: return "Claude: Toggle Focus View"
         case .claudeFocusLastMessage: return "Claude: Focus Last Message"
         case .claudeShowLogs:    return "Claude: Show Logs"
+        case .claudeCreateWorktree: return "Claude: Create Worktree"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -265,7 +267,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleSidebar, .toggleTerminal, .newTerminal,
              .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
-             .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage, .claudeShowLogs,
+             .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage, .claudeShowLogs, .claudeCreateWorktree,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -448,6 +450,7 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         KeyBinding(action: .claudeFocusLastMessage, combo: nil),
         // Command palette only, as the extension's "Claude Code: Show Logs".
         KeyBinding(action: .claudeShowLogs, combo: nil),
+        KeyBinding(action: .claudeCreateWorktree, combo: nil),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

@@ -119,6 +119,8 @@ final class ClaudeConversation: Identifiable {
     /// Reopened after a relaunch: the session to carry on in, even before
     /// its history has loaded.
     var claudeRestoredSessionId: String?
+    /// Runs in a worktree instead of the workspace root ("Create Worktree").
+    var workingDirectory: URL?
     /// The thinking block being written: the CLI's token estimate so far.
     var claudeThinkingTokenEstimate: Int?
     var claudeMCPServers: [ClaudeMCPServer] = []

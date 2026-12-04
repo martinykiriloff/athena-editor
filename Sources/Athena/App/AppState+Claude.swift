@@ -26,7 +26,8 @@ extension AppState {
 
         let config = ClaudeAgentConfig(
             account: activeClaudeAccount,
-            workingDirectory: workspace?.rootURL ?? FileManager.default.homeDirectoryForCurrentUser,
+            workingDirectory: claudeTarget.workingDirectory ?? workspace?.rootURL
+                ?? FileManager.default.homeDirectoryForCurrentUser,
             additionalDirectories: [],
             model: claudeModel,
             permissionMode: claudePermissionMode,
@@ -104,6 +105,13 @@ extension AppState {
         // still be the same project.
         func resolved(_ u: URL) -> String { u.standardizedFileURL.resolvingSymlinksInPath().path }
         guard workspace.map({ resolved($0.rootURL) }) != resolved(url) else { return }
+        // "Open worktree": the tab running there carries on, now at the root.
+        if let dir = claudeActiveConversation.workingDirectory, resolved(dir) == resolved(url) {
+            resetClaudeConversations()
+            claudeActiveConversation.workingDirectory = nil
+            claudeRecentSessions = []
+            return
+        }
         resetClaudeConversations()
         resetClaudeSession()
         claudeRecentSessions = []
@@ -355,7 +363,7 @@ extension AppState {
     /// Reads a resumed conversation's earlier turns into the conversation in
     /// `claudeTarget`.
     func loadClaudeHistory(of session: ClaudeStoredSession) {
-        guard let root = workspace?.rootURL else { return }
+        guard let root = claudeTarget.workingDirectory ?? workspace?.rootURL else { return }
         let generation = claudeSessionGeneration
         let store = claudeSessionStore
         let account = activeClaudeAccount

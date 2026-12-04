@@ -329,4 +329,13 @@ struct ClaudePanelSnapshotTests {
         ]
         try await render(ClaudePanel(), state: state, name: "attachment-pills")
     }
+
+    @Test func worktreeBannerAndDialog() async throws {
+        let state = makeState()
+        state.claudeActiveConversation.workingDirectory = URL(fileURLWithPath: "/repo/.claude/worktrees/my-feature")
+        state.claudeTimeline = [.init(id: "u1", kind: .user(text: "Try the new checkout flow here", attachments: [], contexts: []))]
+        try await render(ClaudePanel(), state: state, name: "worktree-banner", size: CGSize(width: 380, height: 300))
+        state.claudeWorktreeError = "Cannot create worktree: the branch worktree-my-feature is already checked out elsewhere in this repository. Use another name for this worktree."
+        try await render(ClaudeWorktreeDialog(), state: state, name: "worktree-dialog", size: CGSize(width: 380, height: 170))
+    }
 }

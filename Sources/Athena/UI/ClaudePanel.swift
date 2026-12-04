@@ -32,6 +32,9 @@ struct ClaudePanel: View {
                 ClaudeLoginView()
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
+                if let worktree = appState.claudeActiveConversation.workingDirectory {
+                    ClaudeWorktreeBanner(directory: worktree)
+                }
                 if appState.claudeSessionManagerOpen {
                     ClaudeSessionManager()
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -82,6 +85,10 @@ struct ClaudePanel: View {
             set: { appState.claudePermissionsDialogOpen = $0 }
         )) {
             ClaudePermissionsDialog().environment(appState)
+        }
+        .sheet(isPresented: Binding(get: { appState.claudeWorktreeDialogOpen },
+                                    set: { appState.claudeWorktreeDialogOpen = $0 })) {
+            ClaudeWorktreeDialog().environment(appState)
         }
         .sheet(isPresented: Binding(get: { appState.claudeLogsOpen }, set: { appState.claudeLogsOpen = $0 })) {
             ClaudeLogView()

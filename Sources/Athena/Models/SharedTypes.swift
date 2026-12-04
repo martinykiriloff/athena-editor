@@ -1181,6 +1181,8 @@ struct ClaudeTabState: Codable, Sendable, Equatable {
     var sessionId: String
     var customTitle: String?
     var wasRunning: Bool = false
+    /// A worktree tab's folder; nil at the workspace root.
+    var workingDirectory: String? = nil
 }
 
 // MARK: - Git

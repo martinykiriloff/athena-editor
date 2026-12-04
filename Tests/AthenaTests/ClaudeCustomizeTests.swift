@@ -355,3 +355,65 @@ struct ClaudeMarketplaceTests {
         #expect(state.claudeMarketplaceBusy.isEmpty)
     }
 }
+
+@Suite("Claude worktrees")
+@MainActor
+struct ClaudeWorktreeTests {
+
+    @Test func namesFollowTheExtensionsRules() {
+        #expect(ClaudeWorktreeService.validate("my-feature") == nil)
+        #expect(ClaudeWorktreeService.validate("") == "Name is required")
+        #expect(ClaudeWorktreeService.validate("a b") == "Only letters, numbers, dots, hyphens, and underscores")
+        #expect(ClaudeWorktreeService.validate("a..b") == #"Name cannot be "." or ".." or contain "..""#)
+        #expect(ClaudeWorktreeService.validate("x.lock") == #"Name cannot end with "." or ".lock""#)
+        #expect(ClaudeWorktreeService.validate(".GIT") == #"Name cannot be ".git""#)
+        #expect(ClaudeWorktreeService.validate(String(repeating: "a", count: 65)) == "Name must be 64 characters or fewer")
+    }
+
+    private func git(_ args: [String], in dir: URL) async throws {
+        let result = try await ProcessCapture.run(executable: URL(fileURLWithPath: "/usr/bin/git"),
+                                                  arguments: ["-c", "user.name=Athena Tests", "-c", "user.email=tests@example.invalid"] + args,
+                                                  cwd: dir)
+        #expect(result.status == 0, "git \(args.joined(separator: " ")): \(result.stderr)")
+    }
+
+    /// Real git: the worktree is made, found again, and a branch left from
+    /// an earlier worktree is reused with its commits.
+    @Test func createsReusesAndKeepsAnExistingBranch() async throws {
+        let repo = FileManager.default.temporaryDirectory.appendingPathComponent("athena-wt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try await git(["init", "-q", "-b", "main"], in: repo)
+        try "x".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try await git(["add", "."], in: repo)
+        try await git(["commit", "-q", "-m", "first"], in: repo)
+
+        let service = ClaudeWorktreeService()
+        let path = try await service.create(name: "feat", from: repo)
+        #expect(path.path.hasSuffix(".claude/worktrees/feat"))
+        #expect(FileManager.default.fileExists(atPath: path.appendingPathComponent("a.txt").path))
+        #expect(try await service.create(name: "feat", from: repo) == path, "made once, found after")
+
+        // Work on the branch, drop the worktree, make it again: the commit stays.
+        try "y".write(to: path.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
+        try await git(["add", "."], in: path)
+        try await git(["commit", "-q", "-m", "work"], in: path)
+        try await git(["worktree", "remove", path.path], in: repo)
+        let again = try await service.create(name: "feat", from: repo)
+        #expect(FileManager.default.fileExists(atPath: again.appendingPathComponent("b.txt").path))
+
+        await #expect(throws: ClaudeWorktreeError.notARepository) {
+            try await service.create(name: "x", from: FileManager.default.temporaryDirectory)
+        }
+    }
+
+    @Test func openingTheWorktreeKeepsItsTab() {
+        let state = AppState()
+        let dir = URL(fileURLWithPath: "/tmp/athena-wt-open")
+        state.claudeActiveConversation.workingDirectory = dir
+        state.claudeActiveConversation.claudeLastSessionId = "s"
+        state.claudeWorkspaceWillChange(to: dir)
+        #expect(state.claudeActiveConversation.workingDirectory == nil)
+        #expect(state.claudeActiveConversation.claudeLastSessionId == "s")
+    }
+}

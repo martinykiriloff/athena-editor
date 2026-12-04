@@ -37,7 +37,7 @@ extension AppState {
         if !claudeTabs.isEmpty {
             snap.claudeTabs = claudeTabs.map {
                 ClaudeTabState(sessionId: $0.claudeLastSessionId ?? "", customTitle: $0.customTitle,
-                               wasRunning: $0.claudeIsStreaming)
+                               wasRunning: $0.claudeIsStreaming, workingDirectory: $0.workingDirectory?.path)
             }
             snap.claudeActiveIndex = claudeTabs.firstIndex { $0.id == activeClaudeConversationId }
         }

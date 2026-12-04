@@ -133,6 +133,10 @@ extension AppState {
             conversation.customTitle = state.customTitle
             conversation.claudeLastSessionId = state.sessionId
             conversation.claudeRestoredSessionId = state.sessionId
+            if let dir = state.workingDirectory {
+                guard FileManager.default.fileExists(atPath: dir) else { continue }
+                conversation.workingDirectory = URL(fileURLWithPath: dir)
+            }
 
             // Started first: a start supersedes a history load begun before it.
             let continuing = state.wasRunning && claudeContinueAfterReload && (reruns[state.sessionId] ?? 0) < 2
@@ -142,7 +146,12 @@ extension AppState {
                     startClaudeSession(resuming: state.sessionId, continuingInterruptedTurn: continuing)
                 }
             }
-            if let session = claudeRecentSessions.first(where: { $0.id == state.sessionId }) {
+            // A worktree tab's session isn't among the root's; its id and
+            // folder are all the history load needs.
+            let session = claudeRecentSessions.first { $0.id == state.sessionId }
+                ?? state.workingDirectory.map { ClaudeStoredSession(id: state.sessionId, cwd: $0, title: state.customTitle ?? "",
+                                                                    modifiedAt: .now) }
+            if let session {
                 withClaudeConversation(conversation) { loadClaudeHistory(of: session) }
             }
             restored.append(conversation)

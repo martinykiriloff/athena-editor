@@ -378,6 +378,11 @@ final class AppState {
     @ObservationIgnored var claudeMentionIndexKey: String?
     @ObservationIgnored var claudeMentionIndexTask: Task<Void, Never>?
     @ObservationIgnored let claudeMentionFileService = ClaudeMentionFileService()
+    /// "Create Worktree": the name dialog and its progress.
+    var claudeWorktreeDialogOpen: Bool = false
+    var claudeWorktreeCreating: Bool = false
+    var claudeWorktreeError: String?
+    @ObservationIgnored let claudeWorktreeService = ClaudeWorktreeService()
     /// The Claude log sheet ("Claude: Show Logs").
     var claudeLogsOpen: Bool = false
     /// Who the CLI is signed in as (`claude auth status`); nil until asked.
@@ -3880,6 +3885,8 @@ final class AppState {
         case .claudeShowLogs:
             showClaudePanel = true
             claudeLogsOpen = true
+        case .claudeCreateWorktree:
+            showClaudeWorktreeDialog()
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:
