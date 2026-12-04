@@ -686,7 +686,10 @@ struct ClaudePanel: View {
             .font(.system(size: appState.sf(13)))
             .lineLimit(2...10)
             .focused($inputFocused)
-            .onChange(of: inputText) { _, _ in selectedCompletionIndex = 0 }
+            .onChange(of: inputText) { _, _ in
+                selectedCompletionIndex = 0
+                if mentionToken != nil { appState.refreshClaudeMentionIndex() }
+            }
             .onKeyPress(.upArrow) { moveCompletionSelection(-1) }
             .onKeyPress(.downArrow) { moveCompletionSelection(1) }
             .onKeyPress(.tab, phases: .down) { press in
@@ -898,18 +901,8 @@ struct ClaudePanel: View {
     }
 
     private func matchingFiles(for token: String) -> [QuickOpenEntry] {
-        let index = appState.quickOpenIndex
-        guard !index.isEmpty else { return [] }
-        guard !token.isEmpty else { return Array(index.prefix(20)) }
-
-        return index
-            .compactMap { entry -> (QuickOpenEntry, Int)? in
-                guard let score = fuzzyNameScore(query: token, target: entry.relativePath) else { return nil }
-                return (entry, score)
-            }
-            .sorted { $0.1 > $1.1 }
-            .prefix(20)
-            .map(\.0)
+        let index = appState.claudeMentionIndex.isEmpty ? appState.quickOpenIndex : appState.claudeMentionIndex
+        return ClaudeMentionFileService.matches(index, query: token)
     }
 
     private func moveCompletionSelection(_ delta: Int) -> KeyPress.Result {
@@ -977,7 +970,8 @@ struct ClaudePanel: View {
             }
 
         case .file(let entry):
-            appState.addClaudeContext(ClaudeContextRef(url: entry.file.url, lineRange: nil, kind: .file))
+            appState.addClaudeContext(ClaudeContextRef(url: entry.file.url, lineRange: nil,
+                                                       kind: entry.file.isDirectory ? .folder : .file))
             // Drop the `@token` — the chip now represents it.
             if let at = inputText.lastIndex(of: "@") {
                 inputText = String(inputText[inputText.startIndex..<at])
@@ -1118,10 +1112,10 @@ private struct CompletionList: View {
             onSelect(.file(entry))
         } label: {
             HStack(spacing: appState.sf(8)) {
-                Image(systemName: "doc")
+                Image(systemName: entry.file.isDirectory ? "folder" : "doc")
                     .font(.system(size: appState.sf(10)))
                     .foregroundStyle(.secondary)
-                Text(entry.name)
+                Text(entry.file.isDirectory ? entry.name + "/" : entry.name)
                     .font(.system(size: appState.sf(11)))
                     .foregroundStyle(.primary)
                 Text(entry.relativePath)

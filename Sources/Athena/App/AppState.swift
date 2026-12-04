@@ -367,6 +367,14 @@ final class AppState {
     /// ⇧⌘T reopens a just-closed Claude tab (VS Code's
     /// `enableReopenClosedSessionShortcut`, on by default).
     var claudeReopenClosedSessionShortcut: Bool = true
+    /// @-mentions skip what .gitignore ignores (VS Code's `respectGitIgnore`).
+    var claudeRespectGitIgnore: Bool = true
+    /// What an @-mention offers: ripgrep's list (files and folders), else
+    /// the file tree's files.
+    var claudeMentionIndex: [QuickOpenEntry] = []
+    @ObservationIgnored var claudeMentionIndexKey: String?
+    @ObservationIgnored var claudeMentionIndexTask: Task<Void, Never>?
+    @ObservationIgnored let claudeMentionFileService = ClaudeMentionFileService()
     /// The Claude log sheet ("Claude: Show Logs").
     var claudeLogsOpen: Bool = false
     /// Who the CLI is signed in as (`claude auth status`); nil until asked.
@@ -1541,6 +1549,7 @@ final class AppState {
         async let cncs = settingsService.value(for: "claudeNewConversationShortcut", default: false)
         async let crcs = settingsService.value(for: "claudeReopenClosedSessionShortcut", default: true)
         async let cdlp = settingsService.value(for: "claudeDisableLoginPrompt", default: false)
+        async let crgi = settingsService.value(for: "claudeRespectGitIgnore", default: true)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1583,6 +1592,7 @@ final class AppState {
         claudeNewConversationShortcut = await cncs
         claudeReopenClosedSessionShortcut = await crcs
         claudeDisableLoginPrompt = await cdlp
+        claudeRespectGitIgnore = await crgi
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

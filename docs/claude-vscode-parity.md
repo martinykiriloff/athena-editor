@@ -45,7 +45,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Feature | Status | Relies on |
 |---|---|---|
 | `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Claude in Chrome, Remote Control) | `initialize` commands |
-| @-mention project files (respects .gitignore, setting) | 🟡 | — |
+| @-mention project files and folders (respects .gitignore, setting) | ✅ (the extension's `rg --files --follow --hidden` and excludes; ripgrep from the system or the Claude CLI's own; top level on an empty query; a typed folder narrows) | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
 | Queue messages while Claude works; remove a queued one | ✅ (queued in Athena until the turn ends) | — |

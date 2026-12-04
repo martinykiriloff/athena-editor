@@ -196,7 +196,10 @@ actor SearchService {
 
     // MARK: - Tool discovery
 
-    private func rgExecutable() -> String? {
+    private func rgExecutable() -> String? { Self.rgExecutable() }
+
+    /// ripgrep, wherever Homebrew, cargo or the system put it.
+    nonisolated static func rgExecutable() -> String? {
         let candidates = [
             "/opt/homebrew/bin/rg",
             "/usr/local/bin/rg",

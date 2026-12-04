@@ -1271,3 +1271,33 @@ extension AppState {
         }
     }
 }
+
+// MARK: - @-mention files
+
+extension AppState {
+
+    /// Lists the workspace for @-mentions when the files, the root or the
+    /// setting changed since the last list.
+    func refreshClaudeMentionIndex() {
+        guard let root = workspace?.rootURL else {
+            claudeMentionIndex = quickOpenIndex
+            return
+        }
+        let respect = claudeRespectGitIgnore
+        let key = "\(root.path)|\(respect)|\(quickOpenIndexVersion)"
+        guard key != claudeMentionIndexKey else { return }
+        claudeMentionIndexKey = key
+        if claudeMentionIndex.isEmpty { claudeMentionIndex = quickOpenIndex }
+        let service = claudeMentionFileService
+        claudeMentionIndexTask?.cancel()
+        claudeMentionIndexTask = Task {
+            let paths = await service.list(root: root, respectGitIgnore: respect)
+            guard !Task.isCancelled, claudeMentionIndexKey == key else { return }
+            let entries = await Task.detached(priority: .utility) {
+                paths.map { ClaudeMentionFileService.entries($0, root: root) }
+            }.value
+            guard !Task.isCancelled, claudeMentionIndexKey == key else { return }
+            claudeMentionIndex = entries ?? quickOpenIndex
+        }
+    }
+}

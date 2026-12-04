@@ -260,3 +260,52 @@ struct ClaudeLogTests {
         #expect(KeyAction.claudeShowLogs.displayName == "Claude: Show Logs")
     }
 }
+
+@Suite("Claude @-mention files")
+struct ClaudeMentionFilesTests {
+
+    @Test func ripgrepFlagsFollowTheSetting() {
+        let on = ClaudeMentionFileService.ripgrepArguments(respectGitIgnore: true)
+        #expect(Array(on.prefix(3)) == ["--files", "--follow", "--hidden"])
+        #expect(!on.contains("--no-ignore-vcs"))
+        #expect(on.contains("!**/node_modules"))
+        #expect(ClaudeMentionFileService.ripgrepArguments(respectGitIgnore: false).contains("--no-ignore-vcs"))
+    }
+
+    @Test func foldersComeFromTheFilePaths() {
+        #expect(ClaudeMentionFileService.withFolders(["a.txt", "src/ui/b.swift", "src/c.swift"])
+                == ["src/", "src/ui/", "a.txt", "src/ui/b.swift", "src/c.swift"])
+    }
+
+    @Test func emptyQueryListsTheTopLevelAndATypedFolderNarrows() {
+        let root = URL(fileURLWithPath: "/w")
+        let entries = ClaudeMentionFileService.entries(
+            ClaudeMentionFileService.withFolders(["README.md", "src/app.swift", "tests/app.swift"]), root: root)
+        let top = ClaudeMentionFileService.matches(entries, query: "")
+        #expect(top.map(\.relativePath) == ["README.md", "src", "tests"])
+        #expect(top[1].file.isDirectory && top[1].name == "src")
+        let narrowed = ClaudeMentionFileService.matches(entries, query: "src/app")
+        #expect(narrowed.map(\.relativePath) == ["src/app.swift"])
+        #expect(ClaudeContextRef(url: root.appendingPathComponent("src"), kind: .folder).promptFragment(relativeTo: root) == "@src/")
+    }
+
+    /// Real ripgrep over a real repository: ignored files stay out unless
+    /// the setting is off.
+    @Test func gitIgnoredFilesOnlyWhenTheSettingIsOff() async throws {
+        try #require(ClaudeMentionFileService.ripgrep() != nil, "neither ripgrep nor the Claude CLI is installed")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("athena-mention-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("dist"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try "dist/\n".write(to: dir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        try "x".write(to: dir.appendingPathComponent("dist/bundle.js"), atomically: true, encoding: .utf8)
+        try "x".write(to: dir.appendingPathComponent("app.js"), atomically: true, encoding: .utf8)
+        try "x".write(to: dir.appendingPathComponent(".env.example"), atomically: true, encoding: .utf8)
+
+        let service = ClaudeMentionFileService()
+        let respected = try #require(await service.list(root: dir, respectGitIgnore: true))
+        #expect(Set(respected) == ["app.js", ".gitignore", ".env.example"])
+        let all = try #require(await service.list(root: dir, respectGitIgnore: false))
+        #expect(all.contains("dist/bundle.js") && all.contains("dist/"))
+    }
+}

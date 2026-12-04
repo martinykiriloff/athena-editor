@@ -822,7 +822,9 @@ struct ClaudeContextRef: Identifiable, Sendable, Equatable, Hashable {
 
     /// The `@`-mention text the CLI resolves, matching Claude Code's own syntax.
     func promptFragment(relativeTo root: URL?) -> String {
-        let p = path(relativeTo: root)
+        var p = path(relativeTo: root)
+        // A folder goes as "@src/", as the extension mentions directories.
+        if kind == .folder, !p.hasSuffix("/") { p += "/" }
         guard let lineRange else { return "@\(p)" }
         return lineRange.lowerBound == lineRange.upperBound
             ? "@\(p)#L\(lineRange.lowerBound)"
