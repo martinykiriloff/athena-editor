@@ -37,8 +37,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Feature | Status | Relies on |
 |---|---|---|
 | Fork conversation / rewind code / both from a message | ✅ | `rewind_files`, `--fork-session` |
-| "What to restore" dialog: code and conversation / conversation / code | 🟡 (three menu items) | same |
-| "Rewind to…" picker listing earlier messages | ❌ | same |
+| Rewind dialog: dry-run summary (lines removed/added, files), warning; "What to restore" choice | ✅ | same |
+| "Rewind to…" picker listing earlier prompts (`/rewind`) | ✅ | same |
 
 ## 3. Composer
 

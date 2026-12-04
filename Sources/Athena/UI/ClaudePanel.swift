@@ -38,6 +38,18 @@ struct ClaudePanel: View {
         )) {
             ClaudeExportDialog().environment(appState)
         }
+        .sheet(item: Binding(
+            get: { appState.claudeRewindRequest },
+            set: { appState.claudeRewindRequest = $0 }
+        )) { request in
+            ClaudeRewindDialog(request: request).environment(appState)
+        }
+        .sheet(isPresented: Binding(
+            get: { appState.claudeRewindPickerOpen },
+            set: { appState.claudeRewindPickerOpen = $0 }
+        )) {
+            ClaudeRewindPicker().environment(appState)
+        }
         .overlay(alignment: .leading) { Divider() }
         .claudeDropdownHost()
         .overlay {
@@ -949,14 +961,6 @@ private struct UserTurnRow: View {
     let contexts: [ClaudeContextRef]
 
     @State private var isHovered = false
-    @State private var pendingRewind: RewindPrompt?
-
-    /// A rewind awaiting confirmation, with the dry run's numbers.
-    private struct RewindPrompt: Identifiable {
-        let forks: Bool
-        let preview: ClaudeRewindResult
-        var id: Bool { forks }
-    }
 
     var body: some View {
         bubble
@@ -968,31 +972,8 @@ private struct UserTurnRow: View {
                 }
             }
             .onHover { isHovered = $0 }
-            .confirmationDialog(
-                rewindTitle,
-                isPresented: Binding(get: { pendingRewind != nil }, set: { if !$0 { pendingRewind = nil } }),
-                titleVisibility: .visible,
-                presenting: pendingRewind
-            ) { prompt in
-                Button(prompt.forks ? "Fork and rewind code" : "Rewind code", role: .destructive) {
-                    let itemId = item.id
-                    Task {
-                        if prompt.forks {
-                            await appState.forkClaudeConversation(from: itemId, rewindingCode: true)
-                        } else {
-                            await appState.rewindClaudeCode(toBefore: itemId)
-                        }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { prompt in
-                Text(rewindMessage(prompt.preview))
-            }
     }
 
-    // MARK: Checkpoints
-
-    /// Checkpoints need an idle, running agent and a message the CLI knows.
     private var canUseCheckpoints: Bool {
         !appState.claudeIsStreaming && appState.claudeEventTask != nil
             && (item.messageUuid != nil || appState.claudeTimeline.first?.id == item.id)
@@ -1032,33 +1013,9 @@ private struct UserTurnRow: View {
         .help("Rewind or fork from this message")
     }
 
+    /// The extension's rewind dialog: a dry run of what would change first.
     private func confirmRewind(forks: Bool) {
-        let itemId = item.id
-        Task {
-            switch await appState.previewClaudeRewind(itemId) {
-            case .success(let preview) where preview.canRewind:
-                pendingRewind = RewindPrompt(forks: forks, preview: preview)
-            case .success(let preview):
-                appState.appendClaudeNotice("Can't rewind: \(preview.error ?? "no checkpoint for this message.")", level: .warning)
-            case .failure(let error):
-                appState.appendClaudeNotice("Can't rewind: \(AppState.claudeRequestFailureText(error))", level: .warning)
-            }
-        }
-    }
-
-    private var rewindTitle: String {
-        pendingRewind?.forks == true ? "Fork and rewind code to before this message?" : "Rewind code to before this message?"
-    }
-
-    private func rewindMessage(_ preview: ClaudeRewindResult) -> String {
-        guard !preview.filesChanged.isEmpty else { return "No files have changed since this message." }
-        let root = appState.workspace?.rootURL
-        let names = preview.filesChanged.prefix(6).map {
-            ClaudeContextRef(url: URL(fileURLWithPath: $0)).path(relativeTo: root)
-        }
-        let more = preview.filesChanged.count > 6 ? "\n…and \(preview.filesChanged.count - 6) more" : ""
-        return "Restores \(preview.filesChanged.count) file(s) (+\(preview.insertions) −\(preview.deletions)) "
-            + "to how they were before this message:\n" + names.joined(separator: "\n") + more
+        appState.claudeRewindRequest = ClaudeRewindRequest(itemId: item.id, mode: forks ? .forkAndRewind : .rewindCode)
     }
 
     // MARK: Bubble

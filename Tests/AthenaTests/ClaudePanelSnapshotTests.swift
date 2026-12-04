@@ -188,4 +188,15 @@ struct ClaudePanelSnapshotTests {
         state.claudeFocusView = false
         try await render(ClaudePanel(), state: state, name: "timestamps", size: CGSize(width: 380, height: 640))
     }
+
+    @Test func rewindPickerAndDialog() async throws {
+        let state = makeState()
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "Add dark mode", attachments: [], contexts: []), messageUuid: "m1", timestamp: .now),
+            .init(id: "u2", kind: .user(text: "Now persist it in localStorage", attachments: [], contexts: []), messageUuid: "m2", timestamp: .now),
+        ]
+        try await render(ClaudeRewindPicker(), state: state, name: "rewind-picker", size: CGSize(width: 520, height: 260))
+        try await render(ClaudeRewindDialog(request: .init(itemId: "u2", mode: .choose)), state: state,
+                         name: "rewind-dialog", size: CGSize(width: 440, height: 260))
+    }
 }

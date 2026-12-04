@@ -152,4 +152,26 @@ struct ClaudeReplyActionsTests {
         #expect(ClaudeBookmarksPane.snippet("## Plan\n\n- **Read** it\n- more\n- even more") == "Plan Read it")
         #expect(ClaudeBookmarksPane.snippet("```swift\nlet x\n```\n1. `run` [docs](https://x.y)") == "let x run docs")
     }
+
+    // MARK: Rewind to…
+
+    /// Prompts with a checkpoint, newest first.
+    @Test func rewindTargetsAreCheckpointedPromptsNewestFirst() {
+        let (state, _) = makeState()
+        state.claudeTimeline.append(.init(id: "u2", kind: .user(text: "Again", attachments: [], contexts: []), messageUuid: "m-u2"))
+        state.claudeTimeline.append(.init(id: "u3", kind: .user(text: "Not stored yet", attachments: [], contexts: [])))
+        #expect(state.claudeRewindTargets.map(\.id) == ["u2", "u1"])
+    }
+
+    @Test func rewindCommandOpensThePicker() {
+        let (state, _) = makeState()
+        state.sendClaudeMessage("/rewind")
+        #expect(state.claudeRewindPickerOpen)
+    }
+
+    @Test func restoreChoicesSayWhatHappens() {
+        #expect(ClaudeRestoreChoice.allCases.map(\.label)
+                == ["Restore code and conversation", "Restore conversation", "Restore code"])
+        #expect(ClaudeRestoreChoice.conversation.detail == "The conversation will be forked. The code will be unchanged.")
+    }
 }

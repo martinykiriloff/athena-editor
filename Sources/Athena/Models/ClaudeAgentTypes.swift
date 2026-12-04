@@ -831,3 +831,42 @@ struct ClaudeConversationExport: Sendable, Equatable {
     let text: String
     let defaultFilename: String
 }
+
+// MARK: - Checkpoints
+
+/// What a rewind restores (the extension's "What to restore").
+enum ClaudeRestoreChoice: String, Sendable, CaseIterable, Identifiable {
+    case both, conversation, code
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .both:         return "Restore code and conversation"
+        case .conversation: return "Restore conversation"
+        case .code:         return "Restore code"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .both:         return "The conversation will be forked."
+        case .conversation: return "The conversation will be forked. The code will be unchanged."
+        case .code:         return "The conversation will be unchanged."
+        }
+    }
+}
+
+/// The rewind dialog's subject: a prompt, and how it was asked for.
+struct ClaudeRewindRequest: Sendable, Equatable, Identifiable {
+    enum Mode: Sendable, Equatable {
+        /// "Rewind code to here".
+        case rewindCode
+        /// "Fork conversation and rewind code".
+        case forkAndRewind
+        /// "Rewind to…": pick what to restore.
+        case choose
+    }
+    let itemId: String
+    let mode: Mode
+    var id: String { "\(itemId)|\(mode)" }
+}

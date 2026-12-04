@@ -338,6 +338,9 @@ extension AppState {
         case "/clear", "/new":
             newClaudeConversation()
             return true
+        case "/rewind":
+            claudeRewindPickerOpen = true
+            return true
         case "/copy":
             Task { await copyClaudeResponse(argument) }
             return true
@@ -563,27 +566,39 @@ extension AppState {
             // The dry run names the files; the real reply doesn't.
             let preview = try await service.rewindFiles(toBefore: uuid, dryRun: true)
             guard preview.canRewind else {
-                appendClaudeNotice("Couldn't rewind: \(preview.error ?? "no checkpoint for this message.")", level: .error)
+                appendClaudeNotice("Failed to rewind code: \(preview.error ?? "No file checkpoint found")", level: .error)
                 return false
             }
             let result = try await service.rewindFiles(toBefore: uuid, dryRun: false)
             guard result.canRewind else {
-                appendClaudeNotice("Couldn't rewind: \(result.error ?? "the checkpoint is unavailable.")", level: .error)
+                appendClaudeNotice("Failed to rewind code: \(result.error ?? "No file checkpoint found")", level: .error)
                 return false
             }
             claudeTouchedPaths.formUnion(preview.filesChanged)
             reloadClaudeTouchedTabs()
-            let count = preview.filesChanged.count
-            appendClaudeNotice(
-                count == 0
-                    ? "Rewound code — nothing had changed since that message."
-                    : "Rewound \(count) file\(count == 1 ? "" : "s") to before that message.",
-                level: .info
-            )
+            appendClaudeNotice("Code rewind successful", level: .info)
             return true
         } catch {
-            appendClaudeNotice("Couldn't rewind: \(Self.claudeRequestFailureText(error))", level: .error)
+            appendClaudeNotice("Failed to rewind code: \(Self.claudeRequestFailureText(error))", level: .error)
             return false
+        }
+    }
+
+    /// "Rewind to…" / the rewind dialog's choice: fork the conversation,
+    /// rewind the code, or both.
+    func restoreClaude(to itemId: String, _ choice: ClaudeRestoreChoice) async {
+        switch choice {
+        case .both:         await forkClaudeConversation(from: itemId, rewindingCode: true)
+        case .conversation: await forkClaudeConversation(from: itemId, rewindingCode: false)
+        case .code:         await rewindClaudeCode(toBefore: itemId)
+        }
+    }
+
+    /// Prompts you can rewind to, newest first: those with a checkpoint.
+    var claudeRewindTargets: [ClaudeTimelineItem] {
+        claudeTimeline.reversed().filter { item in
+            guard case .user = item.kind, !item.isFromSubagent else { return false }
+            return item.messageUuid != nil
         }
     }
 

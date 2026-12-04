@@ -418,6 +418,10 @@ final class AppState {
     /// to the built-in ones, or replacing them.
     var claudeSpinnerVerbsReplace: Bool = false
     var claudeSpinnerVerbs: [String] = []
+    /// The rewind dialog, when open.
+    var claudeRewindRequest: ClaudeRewindRequest?
+    /// "Rewind to…": the list of prompts to restore from.
+    var claudeRewindPickerOpen: Bool = false
     /// The CLI's own status word ("compacting"), for the working indicator.
     var claudeCLIStatus: String?
     /// The CLI's `timeFormat` / `timeZone` settings, for message times.
