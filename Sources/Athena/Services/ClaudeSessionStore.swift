@@ -356,7 +356,7 @@ private struct HistoryBuilder {
 
         if object["type"]?.stringValue == "assistant" {
             for (index, block) in (content.arrayValue ?? []).enumerated() {
-                addAssistantBlock(block, id: "history:\(uuid)#\(index)", date: date)
+                addAssistantBlock(block, id: "history:\(uuid)#\(index)", uuid: uuid, date: date)
             }
             lastAssistantUuid = uuid
             return
@@ -365,7 +365,7 @@ private struct HistoryBuilder {
         // User line: typed text, or the results of earlier tool calls.
         guard object["isMeta"]?.boolValue != true else { return }
         if let text = content.stringValue {
-            addUserText(text, images: 0, id: "history:\(uuid)", uuid: uuid)
+            addUserText(text, images: 0, id: "history:\(uuid)", uuid: uuid, date: date)
             return
         }
         var texts: [String] = []
@@ -384,7 +384,7 @@ private struct HistoryBuilder {
             }
         }
         if !texts.isEmpty || images > 0 {
-            addUserText(texts.joined(separator: "\n\n"), images: images, id: "history:\(uuid)", uuid: uuid)
+            addUserText(texts.joined(separator: "\n\n"), images: images, id: "history:\(uuid)", uuid: uuid, date: date)
         }
     }
 
@@ -403,12 +403,13 @@ private struct HistoryBuilder {
 
     // MARK: Blocks
 
-    private mutating func addAssistantBlock(_ block: JSONValue, id: String, date: Date?) {
+    private mutating func addAssistantBlock(_ block: JSONValue, id: String, uuid: String, date: Date?) {
         switch block["type"]?.stringValue {
         case "text":
             let text = block["text"]?.stringValue ?? ""
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            items.append(.init(id: id, kind: .assistant(text: text, isStreaming: false)))
+            items.append(.init(id: id, kind: .assistant(text: text, isStreaming: false),
+                               messageUuid: uuid, timestamp: date))
         case "thinking":
             // Thinking text is often omitted from transcripts; skip empty rows.
             let text = block["thinking"]?.stringValue ?? ""
@@ -440,7 +441,7 @@ private struct HistoryBuilder {
         items[index].kind = .tool(call)
     }
 
-    private mutating func addUserText(_ raw: String, images: Int, id: String, uuid: String) {
+    private mutating func addUserText(_ raw: String, images: Int, id: String, uuid: String, date: Date?) {
         // Injected wrappers (<system-reminder>, <browser_instruction>, …)
         // aren't something the user typed.
         let text = ClaudeSessionStore.visibleUserText(raw) ?? ""
@@ -459,7 +460,8 @@ private struct HistoryBuilder {
             id: id,
             kind: .user(text: parsed.text, attachments: parsed.attachments, contexts: parsed.contexts),
             messageUuid: uuid,
-            forkPointUuid: lastAssistantUuid
+            forkPointUuid: lastAssistantUuid,
+            timestamp: date
         ))
     }
 

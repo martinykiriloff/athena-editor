@@ -20,8 +20,23 @@ struct ClaudePanel: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if appState.claudeShowBookmarks {
+                ClaudeBookmarksPane()
+            }
             timeline
             composer
+        }
+        .sheet(isPresented: Binding(
+            get: { appState.claudeFeedbackFormOpen },
+            set: { appState.claudeFeedbackFormOpen = $0 }
+        )) {
+            ClaudeFeedbackForm().environment(appState)
+        }
+        .sheet(isPresented: Binding(
+            get: { appState.claudeExport != nil },
+            set: { if !$0 { appState.claudeExport = nil } }
+        )) {
+            ClaudeExportDialog().environment(appState)
         }
         .overlay(alignment: .leading) { Divider() }
         .claudeDropdownHost()
@@ -96,6 +111,13 @@ struct ClaudePanel: View {
             }
 
             historyMenu
+
+            PanelIconButton(
+                systemImage: appState.claudeShowBookmarks ? "bookmark.fill" : "bookmark",
+                help: "Bookmarks — show your bookmarked responses beside the conversation"
+            ) {
+                appState.claudeShowBookmarks.toggle()
+            }
 
             PanelIconButton(systemImage: "square.and.pencil", help: "New conversation") {
                 appState.newClaudeConversation()
@@ -227,6 +249,12 @@ struct ClaudePanel: View {
             .onChange(of: appState.claudeTimeline.last?.kind) { _, _ in
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
+            // Bookmarks and the rewind picker jump to a row.
+            .onChange(of: appState.claudeScrollTarget) { _, target in
+                guard let target else { return }
+                withAnimation(AccessibilityPrefs.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(target, anchor: .top) }
+                appState.claudeScrollTarget = nil
+            }
         }
     }
 
@@ -237,7 +265,7 @@ struct ClaudePanel: View {
             UserTurnRow(item: item, text: text, attachments: attachments, contexts: contexts)
 
         case .assistant(let text, let isStreaming):
-            AssistantTextRow(text: text, isStreaming: isStreaming)
+            ClaudeReplyRow(item: item, text: text, isStreaming: isStreaming)
 
         case .thinking(let text, let isStreaming):
             ClaudeThinkingRow(text: text, isStreaming: isStreaming)

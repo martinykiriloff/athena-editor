@@ -126,6 +126,11 @@ extension AppState {
         claudeNextTurnNotes = []
         claudeLastSessionId = nil
         claudeEditReview = nil
+        claudeRatings = [:]
+        claudeBookmarks = []
+        claudeShowBookmarks = false
+        claudeExport = nil
+        claudeFeedbackFormOpen = false
     }
 
     /// The conversation to resume when a message arrives with no process
@@ -255,6 +260,8 @@ extension AppState {
             if self.claudeLastAssistantUuid == nil {
                 self.claudeLastAssistantUuid = history.lastAssistantUuid
             }
+            if self.claudeLastSessionId == nil { self.claudeLastSessionId = session.id }
+            self.reloadClaudeBookmarks()
             restored.append(.init(
                 id: UUID().uuidString,
                 kind: .notice(
@@ -291,7 +298,8 @@ extension AppState {
 
         appendClaudeItem(.init(
             id: UUID().uuidString,
-            kind: .user(text: trimmed, attachments: attachments, contexts: contexts)
+            kind: .user(text: trimmed, attachments: attachments, contexts: contexts),
+            timestamp: .now
         ))
 
         var payload = claudePromptPayload(text: trimmed, attachments: attachments, contexts: contexts)
@@ -327,6 +335,15 @@ extension AppState {
         switch parts[0] {
         case "/clear", "/new":
             newClaudeConversation()
+            return true
+        case "/copy":
+            Task { await copyClaudeResponse(argument) }
+            return true
+        case "/export":
+            exportClaudeConversation()
+            return true
+        case "/feedback", "/bug":
+            openClaudeFeedbackForm()
             return true
         case "/plan":
             setClaudePermissionMode(.plan)
@@ -763,6 +780,7 @@ extension AppState {
         case .sessionInit(let info):
             claudeSessionInfo = info
             claudeLastSessionId = info.sessionId.isEmpty ? claudeLastSessionId : info.sessionId
+            reloadClaudeBookmarks()
             claudeStatus = ""
             // The CLI may start in another mode than asked (settings, policy).
             if let mode = ClaudePermissionMode(cliValue: info.permissionMode), mode != claudePermissionMode {
@@ -773,6 +791,9 @@ extension AppState {
         case .controlResponse(let requestId, let payload):
             guard requestId == "initialize" else { return }
             claudeSlashCommands = ClaudeStreamDecoder.slashCommands(fromInitializePayload: payload)
+            if let kind = payload["feedback_mode"]?["kind"]?.stringValue {
+                claudeFeedbackMode = ClaudeFeedbackMode(rawValue: kind) ?? .post
+            }
 
         case .controlError(let requestId, let message):
             // Awaited requests report their own failures; this is the rest.
@@ -788,6 +809,11 @@ extension AppState {
 
         case .assistantMessageStored(let uuid):
             claudeLastAssistantUuid = uuid
+
+        case .assistantTextStored(let blockId, let uuid):
+            guard let itemId = claudeBlockIndex[blockId],
+                  let index = claudeTimeline.firstIndex(where: { $0.id == itemId }) else { return }
+            claudeTimeline[index].messageUuid = uuid
 
         case .textUpdated(let blockId, let text, let parent):
             upsertClaudeTextBlock(blockId: blockId, text: text, parent: parent, isThinking: false)
@@ -896,7 +922,7 @@ extension AppState {
 
         let itemId = "block:\(blockId)"
         claudeBlockIndex[blockId] = itemId
-        appendClaudeItem(.init(id: itemId, kind: kind, parentToolUseId: parent))
+        appendClaudeItem(.init(id: itemId, kind: kind, parentToolUseId: parent, timestamp: .now))
         claudeStatus = ""
     }
 

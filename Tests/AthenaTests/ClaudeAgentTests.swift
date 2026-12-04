@@ -374,6 +374,36 @@ struct ClaudeMessageUuidTests {
         #expect(!decoder.decode(line: sub).contains(.assistantMessageStored(uuid: "aaaa")))
     }
 
+    /// A streamed reply learns its transcript uuid from the frame that
+    /// closes it, keyed like the streamed text (API message id + index).
+    @Test func linksStreamedTextToItsTranscriptUuid() {
+        var decoder = ClaudeStreamDecoder()
+        _ = decoder.decode(line: #"{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_7","role":"assistant","content":[]}}}"#)
+        _ = decoder.decode(line: #"{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}"#)
+        _ = decoder.decode(line: #"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"OK"}}}"#)
+        let events = decoder.decode(line: #"{"type":"assistant","message":{"id":"msg_7","content":[{"type":"text","text":"OK"}]},"parent_tool_use_id":null,"uuid":"u-77"}"#)
+        #expect(events.contains(.assistantTextStored(blockId: "msg_7#0", uuid: "u-77")))
+        #expect(!events.contains { if case .textUpdated = $0 { return true }; return false },
+                "streamed text isn't re-applied from the snapshot")
+    }
+
+    /// Without partial streaming the snapshot builds the row, under the same key.
+    @Test func linksSnapshotTextToItsTranscriptUuid() {
+        var decoder = ClaudeStreamDecoder()
+        let events = decoder.decode(line: #"{"type":"assistant","message":{"id":"msg_8","content":[{"type":"text","text":"Hi"}]},"parent_tool_use_id":null,"uuid":"u-88"}"#)
+        #expect(events.contains(.textUpdated(blockId: "u-88#0", text: "Hi", parentToolUseId: nil)))
+        #expect(events.contains(.assistantTextStored(blockId: "u-88#0", uuid: "u-88")))
+    }
+
+    /// Ratings depend on the session's telemetry and feedback switches.
+    @Test func readsFeedbackSwitchesFromInit() {
+        let line = #"{"type":"system","subtype":"init","session_id":"s","analytics_disabled":true,"product_feedback_disabled":false}"#
+        var decoder = ClaudeStreamDecoder()
+        guard case .sessionInit(let info) = decoder.decode(line: line).first else { Issue.record("no init"); return }
+        #expect(info.analyticsDisabled)
+        #expect(!info.productFeedbackDisabled)
+    }
+
     @Test func surfacesControlErrors() {
         let line = #"{"type":"control_response","response":{"subtype":"error","request_id":"athena-req-3","error":"Auto mode is not available"}}"#
         var decoder = ClaudeStreamDecoder()

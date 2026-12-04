@@ -16,13 +16,14 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| Select text across paragraphs and messages, ⌘C copies it | ❌ (one paragraph at a time) | — |
-| Copy response button on each reply; `/copy [N]` | ❌ | — |
-| Copy button on code blocks | ❌ | — |
-| Message actions menu (copy, rewind, fork, bookmark, rate) | 🟡 (fork/rewind on user turns) | — |
-| Rate a response: good / bad, with note | ❌ | `message_rated` |
-| Bookmark responses; bookmarks panel beside the conversation | ❌ | transcript read |
-| Export conversation: copy as plain text or save to a file | ❌ | `export_conversation` |
+| Select text across a reply (prose, lists, code), ⌘C copies it | ✅ | — |
+| Select across several messages at once | ❌ (one reply at a time; Export copies everything) | — |
+| Copy response button on each reply; `/copy [N]` | ✅ | — |
+| Copy button on code blocks | ✅ | — |
+| Reply actions (copy, bookmark, rate); fork/rewind on user turns | ✅ | — |
+| Rate a response: good / bad; bad opens the feedback form | ✅ (the extension also applies a server-side experiment flag Athena can't read) | `message_rated`, `submit_feedback` |
+| Bookmark responses; bookmarks panel | ✅ | — |
+| Export conversation: copy as plain text or save to a file (`/export`) | ✅ | `export_conversation` |
 | Message timestamps, date line when the day changes (setting) | ❌ | — |
 | Focus view: hide tool calls and activity (⌃⌥F, setting) | ❌ | — |
 | Spinner verbs while working; custom verbs (setting) | ❌ | — |
@@ -109,7 +110,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Skills and slash commands browser | ❌ | `get_skills_dialog`, `reload_skills` |
 | Sandbox | ❌ | `get_sandbox_dialog` |
 | Plugins and marketplaces | ❌ | `reload_plugins` + `claude plugin` |
-| Send feedback / report a bug | ❌ | `submit_feedback` |
+| Send feedback / report a bug (`/feedback`) | ✅ | `submit_feedback` |
 | Session survey ("How is Claude doing?") | ❌ | `submit_survey_feedback` |
 
 ## 8. Editor integration and extension settings

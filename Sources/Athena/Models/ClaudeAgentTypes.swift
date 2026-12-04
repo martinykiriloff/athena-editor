@@ -595,6 +595,10 @@ struct ClaudeSessionInfo: Sendable, Equatable {
     /// Where the CLI's credentials came from: `"none"` for a claude.ai
     /// subscription login, otherwise an API key source (env var, helper…).
     var apiKeySource: String = ""
+    /// Telemetry is off for this session: no response ratings.
+    var analyticsDisabled: Bool = false
+    /// Product feedback is off for this session: no ratings, no feedback form.
+    var productFeedbackDisabled: Bool = false
 
     /// Pay-per-token billing. The CLI reports a `total_cost_usd` on every
     /// turn even for subscription logins, where it is only a notional
@@ -783,13 +787,16 @@ struct ClaudeTimelineItem: Identifiable, Sendable, Equatable {
     var kind: Kind
     /// Non-nil when the row came from a subagent's nested loop.
     var parentToolUseId: String?
-    /// For user rows: the transcript uuid of this message — what
-    /// `rewind_files` takes to restore files to before this turn.
+    /// The transcript uuid of this message. User rows: what `rewind_files`
+    /// takes to restore files to before the turn. Reply rows: what ratings
+    /// and bookmarks refer to.
     var messageUuid: String?
     /// For user rows: the last assistant message before this one. Resuming
     /// at it (`--resume-session-at`) forks the conversation from here.
     /// `nil` on the first turn — forking there is a fresh conversation.
     var forkPointUuid: String?
+    /// When the message was sent or written, for message timestamps.
+    var timestamp: Date?
 
     var isFromSubagent: Bool { parentToolUseId != nil }
 
@@ -798,4 +805,29 @@ struct ClaudeTimelineItem: Identifiable, Sendable, Equatable {
         if case .tool(let call) = kind { return call }
         return nil
     }
+}
+
+// MARK: - Response feedback, bookmarks, export
+
+/// A thumbs-up / thumbs-down on one reply (`message_rated`).
+enum ClaudeRating: String, Sendable, Codable {
+    case positive, negative
+}
+
+/// Where feedback goes (`initialize` → `feedback_mode.kind`): sent to
+/// Anthropic, saved as a local bundle, or turned off.
+enum ClaudeFeedbackMode: String, Sendable {
+    case post, bundle, disabled
+}
+
+/// One bookmarked reply, by transcript uuid (the extension's format).
+struct ClaudeBookmark: Codable, Sendable, Equatable {
+    let uuid: String
+    let addedAt: Date
+}
+
+/// `export_conversation`: the conversation as plain text.
+struct ClaudeConversationExport: Sendable, Equatable {
+    let text: String
+    let defaultFilename: String
 }

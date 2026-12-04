@@ -35,6 +35,9 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     /// A main-loop assistant message was stored under `uuid` — the point a
     /// fork of the following turn resumes at.
     case assistantMessageStored(uuid: String)
+    /// A finished main-loop text block's transcript uuid, keyed like its
+    /// streamed text so the row it built can carry it.
+    case assistantTextStored(blockId: String, uuid: String)
 }
 
 // MARK: - ClaudeStreamDecoder
@@ -218,6 +221,7 @@ struct ClaudeStreamDecoder: Sendable {
         let storedUuid = message["uuid"]?.stringValue
         let uuid = storedUuid ?? UUID().uuidString
         var events: [ClaudeAgentEvent] = []
+        var textStored: [ClaudeAgentEvent] = []
 
         for (index, block) in content.enumerated() {
             switch block["type"]?.stringValue {
@@ -229,9 +233,19 @@ struct ClaudeStreamDecoder: Sendable {
                 }
                 events.append(.toolInputUpdated(id: id, input: block["input"] ?? .object([:])))
 
-            case "text" where !sawStreamEvents:
-                let text = block["text"]?.stringValue ?? ""
-                events.append(.textUpdated(blockId: "\(uuid)#\(index)", text: text, parentToolUseId: parent))
+            case "text":
+                // Streamed text is keyed by the API message id; snapshots
+                // alone by the frame's uuid.
+                let blockId = sawStreamEvents
+                    ? "\(message["message"]?["id"]?.stringValue ?? currentMessageId)#\(index)"
+                    : "\(uuid)#\(index)"
+                if !sawStreamEvents {
+                    let text = block["text"]?.stringValue ?? ""
+                    events.append(.textUpdated(blockId: blockId, text: text, parentToolUseId: parent))
+                }
+                if let storedUuid, parent == nil {
+                    textStored.append(.assistantTextStored(blockId: blockId, uuid: storedUuid))
+                }
 
             case "thinking" where !sawStreamEvents:
                 let text = block["thinking"]?.stringValue ?? ""
@@ -242,6 +256,7 @@ struct ClaudeStreamDecoder: Sendable {
             }
         }
         // After the content, so consumers see the message before its handle.
+        events += textStored
         if let storedUuid, parent == nil {
             events.append(.assistantMessageStored(uuid: storedUuid))
         }
@@ -359,6 +374,8 @@ struct ClaudeStreamDecoder: Sendable {
         info.permissionMode = message["permissionMode"]?.stringValue ?? "default"
         info.version        = message["claude_code_version"]?.stringValue ?? ""
         info.apiKeySource   = message["apiKeySource"]?.stringValue ?? ""
+        info.analyticsDisabled = message["analytics_disabled"]?.boolValue ?? false
+        info.productFeedbackDisabled = message["product_feedback_disabled"]?.boolValue ?? false
         info.tools          = (message["tools"]?.arrayValue ?? []).compactMap(\.stringValue)
         info.agents         = (message["agents"]?.arrayValue ?? []).compactMap(\.stringValue)
         info.slashCommandNames = (message["slash_commands"]?.arrayValue ?? []).compactMap(\.stringValue)

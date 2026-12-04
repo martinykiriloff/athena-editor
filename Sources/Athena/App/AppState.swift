@@ -388,6 +388,22 @@ final class AppState {
     /// Claude finished a turn while the panel was hidden — the activity bar
     /// shows VS Code's orange dot until the panel is opened.
     var claudeFinishedWhileHidden: Bool = false
+    /// Thumbs given this session, by reply uuid (`message_rated`).
+    var claudeRatings: [String: ClaudeRating] = [:]
+    /// Where feedback goes, from `initialize` (`feedback_mode`).
+    var claudeFeedbackMode: ClaudeFeedbackMode = .post
+    /// The feedback form, open after a "bad response" or for a report.
+    var claudeFeedbackFormOpen: Bool = false
+    /// The bookmarked replies of the conversation on screen, oldest first.
+    var claudeBookmarks: [ClaudeBookmark] = []
+    /// The bookmarks panel beside the conversation.
+    var claudeShowBookmarks: Bool = false
+    /// The export dialog's content while it is open.
+    var claudeExport: ClaudeConversationExport?
+    /// Asks the conversation to scroll to this row (bookmarks, rewind picker).
+    var claudeScrollTarget: String?
+    /// Where bookmarks are kept; tests point it at a temporary folder.
+    @ObservationIgnored var claudeBookmarkService = ClaudeBookmarkService()
     var keyBindings: [KeyBinding] = KeyBinding.vscodeDefaults
     var showQuickOpen: Bool = false
     /// Seeds QuickOpenView's query on presentation — "" for plain file quick-open,

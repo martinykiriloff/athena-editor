@@ -150,4 +150,17 @@ struct ClaudePanelSnapshotTests {
         let streaming = ScrollView { AssistantTextRow(text: "Working on it", isStreaming: true) }
         try await render(streaming, state: state, name: "assistant-streaming", size: CGSize(width: 380, height: 80))
     }
+
+    @Test func replyActionsAndBookmarks() async throws {
+        let state = makeState()
+        state.claudeSessionInfo = ClaudeSessionInfo()
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "How do I add dark mode?", attachments: [], contexts: []), messageUuid: "m-u1"),
+            .init(id: "a1", kind: .assistant(text: "Add a **toggle** and persist it in `localStorage`.", isStreaming: false), messageUuid: "m-a1"),
+        ]
+        state.claudeRatings["m-a1"] = .positive
+        state.claudeBookmarks = [ClaudeBookmark(uuid: "m-a1", addedAt: .now)]
+        state.claudeShowBookmarks = true
+        try await render(ClaudePanel(), state: state, name: "reply-actions", size: CGSize(width: 380, height: 420))
+    }
 }

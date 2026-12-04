@@ -66,6 +66,11 @@ struct ClaudeSessionHistoryTests {
         #expect(users.map(\.messageUuid) == ["u1", "u2"])
         #expect(users.map(\.forkPointUuid) == [nil, "a1"])
         #expect(h.lastAssistantUuid == "a2")
+        // Replies carry theirs too, for ratings and bookmarks; all rows
+        // carry when they were written, for message timestamps.
+        let replies = h.items.filter { if case .assistant = $0.kind { return true }; return false }
+        #expect(replies.map(\.messageUuid) == ["a1", "a2"])
+        #expect((users + replies).allSatisfy { $0.timestamp != nil })
     }
 
     @Test func rebuildsAConversationWithToolResults() {

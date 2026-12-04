@@ -152,4 +152,31 @@ struct ClaudePanelFlowTests {
         #expect(!answer.contains("BANANA"), "got: \(answer)")
         #expect(state.claudeLastSessionId != original, "a fork continues under a new session id")
     }
+
+    /// A real reply gets its transcript uuid (what ratings and bookmarks
+    /// refer to), can be bookmarked, and the conversation exports as text.
+    @Test func replyGetsItsUuidAndTheConversationExports() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        let bookmarks = dir.appending(path: "bookmarks")
+        state.claudeBookmarkService = ClaudeBookmarkService(directory: bookmarks)
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        state.sendClaudeMessage("Reply with just the word PINEAPPLE.")
+        try await waitFor("the reply") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        let reply = try #require(state.claudeReplies.first)
+        #expect(reply.messageUuid != nil, "the reply carries its transcript uuid")
+
+        state.toggleClaudeBookmark(reply.id)
+        try await waitFor("the bookmark") { state.isClaudeBookmarked(reply.messageUuid) }
+
+        state.exportClaudeConversation()
+        try await waitFor("the export") { state.claudeExport != nil }
+        let export = try #require(state.claudeExport)
+        #expect(export.text.contains("PINEAPPLE"))
+        #expect(export.defaultFilename.hasSuffix(".txt"))
+    }
 }

@@ -275,6 +275,37 @@ actor ClaudeAgentService {
         return ClaudeRewindResult(json: response)
     }
 
+    // MARK: - Feedback and export
+
+    /// Rates one reply (`surface` is where the thumbs were: "assistant_text").
+    /// Rating it again with the same sentiment clears it (`cleared`).
+    func rateMessage(uuid: String, rating: ClaudeRating, cleared: Bool) async throws {
+        _ = try await request(subtype: "message_rated", fields: [
+            "messageUuid": uuid, "sentiment": rating.rawValue, "surface": "assistant_text", "cleared": cleared,
+        ])
+    }
+
+    /// Sends feedback text from the IDE. Returns the CLI's feedback id, or
+    /// the local bundle path when feedback is saved locally.
+    func submitFeedback(_ description: String, saveLocally: Bool) async throws -> (id: String?, bundlePath: String?) {
+        let response = try await request(subtype: "submit_feedback", fields: [
+            "description": description, "surface": "ide", "save_locally": saveLocally,
+        ])
+        if let reason = response["unavailable_reason"]?.stringValue ?? response["failure_reason"]?.stringValue {
+            throw ClaudeAgentError.requestFailed(reason)
+        }
+        return (response["feedback_id"]?.stringValue, response["bundle_path"]?.stringValue)
+    }
+
+    /// The conversation as plain text, with the CLI's suggested file name.
+    func exportConversation() async throws -> ClaudeConversationExport {
+        let response = try await request(subtype: "export_conversation", fields: [:])
+        return ClaudeConversationExport(
+            text: response["text"]?.stringValue ?? "",
+            defaultFilename: response["default_filename"]?.stringValue ?? "conversation.txt"
+        )
+    }
+
     // MARK: - Private: request/response
 
     /// How long a control request may go unanswered — a CLI too old to know
