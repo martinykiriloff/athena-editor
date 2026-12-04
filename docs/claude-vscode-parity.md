@@ -57,7 +57,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Thinking toggle | ✅ | `set_max_thinking_tokens` |
 | Permission modes incl. **Don't ask**; the extension's availability rules and Shift+Tab cycle | ✅ | `set_permission_mode` |
 | Output styles picker (saved per project); build a custom style | 🟡 (no style builder yet) | `update_settings` localSettings |
-| Prompt suggestions | ❌ | `set_prompt_suggestions_paused` |
+| Prompt suggestions: shown in the empty composer while idle, Tab takes it, cleared on send/restart | ✅ (Athena passes `--prompt-suggestions`; extension 2.1.311 leaves it unset, so the CLI sends none there. The CLI's `promptSuggestionEnabled: false` turns it off) | `prompt_suggestion` |
 | Voice dictation | ❌ | claude.ai voice (needs sign-in) |
 | Context usage ring | ✅ | `get_context_usage` |
 | Context usage breakdown by category; compact now | ✅ | `get_context_usage`, `/compact` |

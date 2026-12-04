@@ -21,6 +21,7 @@ extension AppState {
     func startClaudeSession(resuming sessionId: String? = nil, forkingAt forkPoint: String? = nil) {
         claudeEventTask?.cancel()
         claudeEventTask = nil
+        claudePromptSuggestion = nil
 
         let config = ClaudeAgentConfig(
             account: activeClaudeAccount,
@@ -411,6 +412,7 @@ extension AppState {
 
         claudePendingAttachments = []
         claudePendingContexts = []
+        claudePromptSuggestion = nil
 
         let isFirstPrompt = !claudeTimeline.contains { if case .user = $0.kind { return true }; return false }
         appendClaudeItem(.init(
@@ -1004,6 +1006,9 @@ extension AppState {
         case .compacted(let trigger, let preTokens):
             appendClaudeItem(.init(id: UUID().uuidString,
                                    kind: .compaction(trigger: trigger, freedTokens: preTokens, summary: nil)))
+
+        case .promptSuggestion(let text):
+            claudePromptSuggestion = text
 
         case .compactSummary(let text):
             if let index = claudeTimeline.lastIndex(where: { if case .compaction = $0.kind { return true }; return false }),

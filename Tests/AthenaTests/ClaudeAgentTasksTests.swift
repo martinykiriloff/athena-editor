@@ -137,6 +137,23 @@ struct ClaudeTimelineExtrasTests {
         #expect(trigger == "manual" && freed == 42310 && text == "This session is being continued…")
     }
 
+    /// `prompt_suggestion` as claude 2.1.337 sends it with `--prompt-suggestions`.
+    @Test func promptSuggestionUntilTheNextSend() {
+        var decoder = ClaudeStreamDecoder()
+        let events = decoder.decode(line: #"{"type":"prompt_suggestion","suggestion":"write the tests for add","uuid":"62b1","session_id":"d6f9"}"#)
+        #expect(events == [.promptSuggestion("write the tests for add")])
+        #expect(decoder.decode(line: #"{"type":"prompt_suggestion","suggestion":"  "}"#).isEmpty)
+        #expect(ClaudeAgentService.arguments(for: ClaudeAgentConfig()).contains("--prompt-suggestions"))
+
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.apply(events[0])
+        #expect(state.claudePromptSuggestion == "write the tests for add")
+        state.sendClaudeMessage("write the tests for add")
+        #expect(state.claudePromptSuggestion == nil)
+        state.resetClaudeSession()
+    }
+
     @Test func tabTitlePrefersYoursThenGenerated() {
         let conversation = ClaudeConversation()
         conversation.claudeTimeline = [.init(id: "u", kind: .user(text: "why does checkout fail when…", attachments: [], contexts: []))]

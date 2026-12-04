@@ -46,6 +46,9 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     /// A finished main-loop text block's transcript uuid, keyed like its
     /// streamed text so the row it built can carry it.
     case assistantTextStored(blockId: String, uuid: String)
+    /// The prompt the CLI predicts the user will send next
+    /// (`--prompt-suggestions`), offered after a turn ends.
+    case promptSuggestion(String)
 }
 
 // MARK: - ClaudeStreamDecoder
@@ -95,6 +98,11 @@ struct ClaudeStreamDecoder: Sendable {
         case "control_request":  return decodeControlRequest(message)
         case "control_response": return decodeControlResponse(message)
         case "result":       return [.turnResult(Self.turnResult(from: message))]
+        case "prompt_suggestion":
+            guard let suggestion = message["suggestion"]?.stringValue,
+                  !suggestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return [] }
+            return [.promptSuggestion(suggestion)]
         default:             return []
         }
     }

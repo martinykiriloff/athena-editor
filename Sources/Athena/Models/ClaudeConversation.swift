@@ -113,6 +113,9 @@ final class ClaudeConversation: Identifiable {
     var claudeEffortLevel: String?
     /// The CLI's own status word ("compacting"), for the working indicator.
     var claudeCLIStatus: String?
+    /// The CLI's guess at the next prompt; shown in an empty composer while
+    /// Claude is idle, Tab takes it. Cleared on send and restart.
+    var claudePromptSuggestion: String?
     var claudeMCPServers: [ClaudeMCPServer] = []
 
     /// The tab's name: the user's, else the first prompt, else "New conversation".

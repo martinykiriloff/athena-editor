@@ -678,7 +678,12 @@ struct ClaudePanel: View {
             .onChange(of: inputText) { _, _ in selectedCompletionIndex = 0 }
             .onKeyPress(.upArrow) { moveCompletionSelection(-1) }
             .onKeyPress(.downArrow) { moveCompletionSelection(1) }
-            .onKeyPress(.tab) { acceptSelectedCompletion() }
+            .onKeyPress(.tab, phases: .down) { press in
+                // ⇧⇥ cycles the permission mode (key binding layer).
+                guard !press.modifiers.contains(.shift) else { return .ignored }
+                if activeCompletion != nil { return acceptSelectedCompletion() }
+                return acceptPromptSuggestion()
+            }
             .onKeyPress(.return, phases: .down) { press in
                 // "Use Ctrl/⌘+Enter to send": then Return breaks the line
                 // and ⌘↩ / ⌃↩ sends, as in the extension.
@@ -706,7 +711,22 @@ struct ClaudePanel: View {
     }
 
     private var placeholder: String {
-        appState.claudeIsStreaming ? "Queue a follow-up…" : "Ask Claude to explain, fix or build something…"
+        if let suggestion = shownPromptSuggestion { return suggestion }
+        return appState.claudeIsStreaming ? "Queue another message…" : "Ask Claude to explain, fix or build something…"
+    }
+
+    /// The CLI's predicted next prompt, offered only in an empty composer
+    /// while Claude is idle — as the extension does.
+    private var shownPromptSuggestion: String? {
+        guard !appState.claudeIsStreaming, inputText.isEmpty else { return nil }
+        return appState.claudePromptSuggestion
+    }
+
+    /// Tab in an empty composer takes the suggestion as the draft.
+    private func acceptPromptSuggestion() -> KeyPress.Result {
+        guard let suggestion = shownPromptSuggestion else { return .ignored }
+        inputText = suggestion
+        return .handled
     }
 
     /// Attach, permission mode and model live beside the text they apply to;

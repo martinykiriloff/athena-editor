@@ -631,6 +631,9 @@ actor ClaudeAgentService {
             // Echo each user turn with its transcript uuid — the handle
             // `rewind_files` and `--resume-session-at` take.
             "--replay-user-messages",
+            // A predicted next prompt after each turn; the CLI's own
+            // `promptSuggestionEnabled: false` setting turns it off.
+            "--prompt-suggestions",
         ]
 
         if let alias = config.model.alias {

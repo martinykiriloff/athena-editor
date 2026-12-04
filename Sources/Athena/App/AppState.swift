@@ -504,6 +504,10 @@ final class AppState {
         get { claudeTarget.claudeCLIStatus }
         set { claudeTarget.claudeCLIStatus = newValue }
     }
+    var claudePromptSuggestion: String? {
+        get { claudeTarget.claudePromptSuggestion }
+        set { claudeTarget.claudePromptSuggestion = newValue }
+    }
     var claudeMCPServers: [ClaudeMCPServer] {
         get { claudeTarget.claudeMCPServers }
         set { claudeTarget.claudeMCPServers = newValue }
