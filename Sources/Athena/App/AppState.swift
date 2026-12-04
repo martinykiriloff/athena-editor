@@ -367,6 +367,8 @@ final class AppState {
     /// ⇧⌘T reopens a just-closed Claude tab (VS Code's
     /// `enableReopenClosedSessionShortcut`, on by default).
     var claudeReopenClosedSessionShortcut: Bool = true
+    /// The Claude log sheet ("Claude: Show Logs").
+    var claudeLogsOpen: Bool = false
     /// Who the CLI is signed in as (`claude auth status`); nil until asked.
     var claudeAuthStatus: ClaudeAuthStatus?
     /// The sign-in screen, when it shows (signed out, or Switch account).
@@ -3852,6 +3854,9 @@ final class AppState {
         case .claudeFocusLastMessage:
             showClaudePanel = true
             claudeScrollTarget = claudeTimeline.last?.id
+        case .claudeShowLogs:
+            showClaudePanel = true
+            claudeLogsOpen = true
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:

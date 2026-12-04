@@ -123,18 +123,27 @@ actor ClaudeAgentService {
         errPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            if let text = String(data: data, encoding: .utf8) { stderrSink.append(text) }
+            if let text = String(data: data, encoding: .utf8) {
+                stderrSink.append(text)
+                ClaudeLog.shared.warning("[stderr] " + text)
+            }
         }
 
         let (events, eventContinuation) = AsyncStream<ClaudeAgentEvent>.makeStream(bufferingPolicy: .unbounded)
 
+        ClaudeLog.shared.info("Launching Claude: " + ClaudeLog.commandLine(command.executable, command.arguments)
+                              + " (in \(config.workingDirectory?.path ?? FileManager.default.currentDirectoryPath))")
+        let names = config.launch.environmentVariables.map(\.name).filter { !$0.isEmpty }
+        if !names.isEmpty { ClaudeLog.shared.info("With environment variables: " + names.joined(separator: ", ")) }
         do {
             try process.run()
         } catch {
             lineContinuation.finish()
             eventContinuation.finish()
+            ClaudeLog.shared.error("Claude didn't start: \(error.localizedDescription)")
             throw ClaudeAgentError.launchFailed(error.localizedDescription)
         }
+        ClaudeLog.shared.info("Claude started (pid \(process.processIdentifier))")
 
         generation += 1
         let generation = self.generation
@@ -540,6 +549,9 @@ actor ClaudeAgentService {
     }
 
     private func failRequest(_ requestId: String, _ error: Error) {
+        if !(error is CancellationError) {
+            ClaudeLog.shared.warning("Control request \(requestId) failed: \(error)")
+        }
         pendingRequests.removeValue(forKey: requestId)?.resume(throwing: error)
     }
 
@@ -558,6 +570,7 @@ actor ClaudeAgentService {
             continuation.resume(returning: payload)
             return true
         case .controlError(let requestId, let message):
+            ClaudeLog.shared.warning("Claude refused control request \(requestId): \(message)")
             guard let continuation = pendingRequests.removeValue(forKey: requestId) else { return false }
             continuation.resume(throwing: ClaudeAgentError.requestFailed(message))
             return true
@@ -582,6 +595,7 @@ actor ClaudeAgentService {
     private func finish(stderr: String, generation: Int) {
         guard generation == self.generation else { return }
         let status = process?.terminationStatus ?? 0
+        ClaudeLog.shared.append(status == 0 ? .info : .error, "Claude exited (status \(status))")
         isRunning = false
         failPendingRequests(ClaudeAgentError.notRunning)
 

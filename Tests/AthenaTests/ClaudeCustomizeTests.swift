@@ -147,6 +147,7 @@ struct ClaudeLaunchSettingsTests {
         #expect(recorded.hasPrefix("seen /"))
         #expect(recorded.contains("claude"))
         #expect(recorded.hasSuffix("--version\n"))
+        #expect(ClaudeLog.shared.text.contains("Running \(script.path)"), "Show Logs lists the run")
     }
 }
 
@@ -228,5 +229,34 @@ struct ClaudeSignInTests {
         state.claudeAuthStatus = ClaudeAuthStatus(loggedIn: true)
         state.dismissClaudeLogin()
         #expect(state.claudeLoginStep == nil)
+    }
+}
+
+@Suite("Claude log")
+struct ClaudeLogTests {
+
+    @Test func keepsTheNewestLinesStampedAndLevelled() {
+        let log = ClaudeLog(limit: 3)
+        log.info("one")
+        log.error("two\nthree")
+        log.warning("four")
+        log.info("   ")
+        let lines = log.text.split(separator: "\n")
+        #expect(lines.count == 3)
+        #expect(lines[0].hasSuffix("[error] two"))
+        #expect(lines[1].hasSuffix("[error] three"), "each line of a message is its own entry")
+        #expect(lines[2].hasSuffix("[warning] four"))
+        #expect(lines[0].range(of: #"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} "#, options: .regularExpression) != nil)
+        log.clear()
+        #expect(log.count == 0)
+    }
+
+    @Test func commandLinesQuoteWhatAShellWouldSplit() {
+        #expect(ClaudeLog.commandLine("/bin/claude", ["--print", "a b", "it's", ""]) == #"/bin/claude --print 'a b' 'it'\''s' ''"#)
+    }
+
+    @Test func showLogsIsInTheCommandPalette() {
+        #expect(KeyBinding.vscodeDefaults.contains { $0.action == .claudeShowLogs && $0.combo == nil })
+        #expect(KeyAction.claudeShowLogs.displayName == "Claude: Show Logs")
     }
 }

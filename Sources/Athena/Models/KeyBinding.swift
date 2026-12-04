@@ -28,6 +28,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case claudeCycleMode    = "claude.cyclePermissionMode"
     case claudeToggleFocusView = "claude.toggleFocusView"
     case claudeFocusLastMessage = "claude.focusLastMessage"
+    case claudeShowLogs     = "claude-vscode.showLogs"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -152,6 +153,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .claudeCycleMode:   return "Claude: Cycle Permission Mode"
         case .claudeToggleFocusView: return "Claude: Toggle Focus View"
         case .claudeFocusLastMessage: return "Claude: Focus Last Message"
+        case .claudeShowLogs:    return "Claude: Show Logs"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -263,7 +265,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleSidebar, .toggleTerminal, .newTerminal,
              .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
-             .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage,
+             .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage, .claudeShowLogs,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -444,6 +446,8 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         KeyBinding(action: .claudeToggleFocusView, combo: KeyCombo(key: "f", option: true, control: true)),
         // No default key, as in the extension; bindable.
         KeyBinding(action: .claudeFocusLastMessage, combo: nil),
+        // Command palette only, as the extension's "Claude Code: Show Logs".
+        KeyBinding(action: .claudeShowLogs, combo: nil),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

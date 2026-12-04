@@ -29,9 +29,12 @@ actor ClaudeCLICommandService {
         if let config = account.configDirectory { environment["CLAUDE_CONFIG_DIR"] = config }
         environment = ClaudeAgentService.withoutParentSession(environment)
 
+        ClaudeLog.shared.info("Running " + Self.redact(ClaudeLog.commandLine(command.executable, command.arguments),
+                                                       secrets: secrets))
         let (status, output) = await Self.execute(binary: command.executable, arguments: command.arguments,
                                                   directory: directory, environment: environment, input: input)
         guard status != 0 else { return output }
+        ClaudeLog.shared.error("Exited with status \(status): " + Self.redact(output, secrets: secrets))
         var message = output.trimmingCharacters(in: .whitespacesAndNewlines)
         if message.hasPrefix("Error:") { message = String(message.dropFirst(6)).trimmingCharacters(in: .whitespaces) }
         throw ClaudeCLICommandError.failed(Self.redact(message.isEmpty ? "Claude Code exited with code \(status)" : message,
