@@ -850,6 +850,8 @@ struct ClaudeTimelineItem: Identifiable, Sendable, Equatable {
         case permission(ClaudePermissionRequest)
         case notice(text: String, level: ClaudeNoticeLevel)
         case summary(ClaudeTurnResult)
+        /// "Compacted chat · auto · 42k tokens freed", with the summary.
+        case compaction(trigger: String, freedTokens: Int, summary: String?)
     }
 
     let id: String

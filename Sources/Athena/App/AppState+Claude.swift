@@ -412,11 +412,22 @@ extension AppState {
         claudePendingAttachments = []
         claudePendingContexts = []
 
+        let isFirstPrompt = !claudeTimeline.contains { if case .user = $0.kind { return true }; return false }
         appendClaudeItem(.init(
             id: UUID().uuidString,
             kind: .user(text: trimmed, attachments: attachments, contexts: contexts),
             timestamp: .now
         ))
+        // The tab's name, as the extension names it, unless you named it.
+        if isFirstPrompt, !trimmed.isEmpty, claudeTarget.customTitle == nil {
+            let conversation = claudeTarget
+            let titleService = claudeAgentService
+            Task {
+                if let title = try? await titleService.generateSessionTitle(from: trimmed), !title.isEmpty {
+                    conversation.generatedTitle = title
+                }
+            }
+        }
 
         var payload = claudePromptPayload(text: trimmed, attachments: attachments, contexts: contexts)
         if let ideContext {
@@ -989,6 +1000,16 @@ extension AppState {
 
         case .hookCallback(let requestId, let callbackId, let input):
             handleClaudeHook(requestId: requestId, callbackId: callbackId, input: input)
+
+        case .compacted(let trigger, let preTokens):
+            appendClaudeItem(.init(id: UUID().uuidString,
+                                   kind: .compaction(trigger: trigger, freedTokens: preTokens, summary: nil)))
+
+        case .compactSummary(let text):
+            if let index = claudeTimeline.lastIndex(where: { if case .compaction = $0.kind { return true }; return false }),
+               case .compaction(let trigger, let freed, _) = claudeTimeline[index].kind {
+                claudeTimeline[index].kind = .compaction(trigger: trigger, freedTokens: freed, summary: text)
+            }
 
         case .taskFrame(let subtype, let frame):
             ClaudeAgentTasks.apply(subtype, frame, to: &claudeAgentTasks)

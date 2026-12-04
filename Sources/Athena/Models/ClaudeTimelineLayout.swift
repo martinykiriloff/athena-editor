@@ -206,7 +206,7 @@ enum ClaudeFocusLayout {
         switch item.kind {
         case .user: return !item.isFromSubagent
         case .assistant: return item.id == replyId
-        case .permission, .notice, .summary: return true
+        case .permission, .notice, .summary, .compaction: return true
         case .thinking, .tool: return false
         }
     }

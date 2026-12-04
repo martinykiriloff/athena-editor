@@ -27,6 +27,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case claudeInsertMention = "claude.insertAtMention"
     case claudeCycleMode    = "claude.cyclePermissionMode"
     case claudeToggleFocusView = "claude.toggleFocusView"
+    case claudeFocusLastMessage = "claude.focusLastMessage"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -150,6 +151,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .claudeInsertMention: return "Claude: Insert @-Mention Reference"
         case .claudeCycleMode:   return "Claude: Cycle Permission Mode"
         case .claudeToggleFocusView: return "Claude: Toggle Focus View"
+        case .claudeFocusLastMessage: return "Claude: Focus Last Message"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -261,7 +263,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleSidebar, .toggleTerminal, .newTerminal,
              .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
-             .claudeCycleMode, .claudeToggleFocusView,
+             .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -440,6 +442,8 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         // Shift+Tab, as in the CLI; only while Claude's input has focus.
         KeyBinding(action: .claudeCycleMode,   combo: KeyCombo(key: "tab", shift: true)),
         KeyBinding(action: .claudeToggleFocusView, combo: KeyCombo(key: "f", option: true, control: true)),
+        // No default key, as in the extension; bindable.
+        KeyBinding(action: .claudeFocusLastMessage, combo: nil),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

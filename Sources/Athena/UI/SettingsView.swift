@@ -565,6 +565,10 @@ struct SettingsView: View {
                 Toggle("Autosave Before Claude Reads or Writes", isOn: Bindable(appState).claudeAutosaveEnabled)
                     .onChange(of: appState.claudeAutosaveEnabled) { _, v in appState.persistSetting(v, for: "claudeAutosave") }
             }
+            SettingRow("Use Ctrl/Cmd+Enter to Send") {
+                Toggle("Use Ctrl/Cmd+Enter to Send", isOn: Bindable(appState).claudeUseCtrlEnterToSend)
+                    .onChange(of: appState.claudeUseCtrlEnterToSend) { _, v in appState.persistSetting(v, for: "claudeUseCtrlEnterToSend") }
+            }
             SettingRow("Show Message Timestamps") {
                 Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
                     .onChange(of: appState.claudeShowMessageTimestamps) { _, v in
@@ -986,7 +990,7 @@ enum SettingsIndex {
         title: "Claude Code",
         labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode",
                  "Allow Bypass Permissions Mode", "Archive Inactive Sessions (days)",
-                 "Autosave Before Claude Reads or Writes",
+                 "Autosave Before Claude Reads or Writes", "Use Ctrl/Cmd+Enter to Send",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
                  "Use Only My Spinner Verbs"])
 

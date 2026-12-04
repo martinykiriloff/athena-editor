@@ -36,6 +36,10 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     /// fork of the following turn resumes at.
     /// task_started / task_progress / task_notification / background_tasks_changed.
     case taskFrame(subtype: String, frame: JSONValue)
+    /// The conversation was compacted (`compact_boundary`).
+    case compacted(trigger: String, preTokens: Int)
+    /// The summary that replaced the compacted turns.
+    case compactSummary(String)
     /// A hook Athena registered fired (`hook_callback`); it waits for a reply.
     case hookCallback(requestId: String, callbackId: String, input: JSONValue)
     case assistantMessageStored(uuid: String)
@@ -101,6 +105,11 @@ struct ClaudeStreamDecoder: Sendable {
         switch message["subtype"]?.stringValue {
         case "init":
             return [.sessionInit(Self.sessionInfo(from: message))]
+
+        case "compact_boundary":
+            let metadata = message["compact_metadata"] ?? message["compactMetadata"]
+            return [.compacted(trigger: metadata?["trigger"]?.stringValue ?? "auto",
+                               preTokens: metadata?["pre_tokens"]?.intValue ?? metadata?["preTokens"]?.intValue ?? 0)]
 
         case "task_started", "task_progress", "task_notification", "background_tasks_changed":
             return [.taskFrame(subtype: message["subtype"]?.stringValue ?? "", frame: message)]
@@ -274,6 +283,12 @@ struct ClaudeStreamDecoder: Sendable {
     // MARK: user messages (tool results)
 
     private func decodeUserMessage(_ message: JSONValue) -> [ClaudeAgentEvent] {
+        if message["isCompactSummary"]?.boolValue == true {
+            let content = message["message"]?["content"]
+            let text = content?.stringValue
+                ?? (content?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+            return text.isEmpty ? [] : [.compactSummary(text)]
+        }
         if message["isReplay"]?.boolValue == true {
             guard let uuid = message["uuid"]?.stringValue else { return [] }
             let content = message["message"]?["content"]

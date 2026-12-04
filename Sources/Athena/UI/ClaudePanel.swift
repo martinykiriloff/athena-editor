@@ -405,6 +405,9 @@ struct ClaudePanel: View {
 
         case .summary(let result):
             ClaudeTurnSummaryRow(result: result)
+
+        case .compaction(let trigger, let freed, let summary):
+            ClaudeCompactionRow(trigger: trigger, freedTokens: freed, summary: summary)
         }
     }
 
@@ -592,16 +595,33 @@ struct ClaudePanel: View {
     @ViewBuilder
     private var queueBar: some View {
         if !appState.claudeQueuedMessages.isEmpty {
-            HStack(spacing: appState.sf(6)) {
-                Image(systemName: "clock")
-                    .font(.system(size: appState.sf(9)))
-                Text("\(appState.claudeQueuedMessages.count) message\(appState.claudeQueuedMessages.count == 1 ? "" : "s") queued")
-                    .font(.system(size: appState.sf(10)))
-                Spacer()
-                Button("Clear") { appState.claudeQueuedMessages = [] }
-                    .buttonStyle(.plain)
-                    .font(.system(size: appState.sf(10)))
-                    .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: appState.sf(3)) {
+                HStack(spacing: appState.sf(6)) {
+                    Image(systemName: "clock")
+                        .font(.system(size: appState.sf(9)))
+                    Text("\(appState.claudeQueuedMessages.count) message\(appState.claudeQueuedMessages.count == 1 ? "" : "s") queued")
+                        .font(.system(size: appState.sf(10)))
+                    Spacer()
+                    Button("Clear") { appState.claudeQueuedMessages = [] }
+                        .buttonStyle(.plain)
+                        .font(.system(size: appState.sf(10)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                // Each queued message, removable before it's sent.
+                ForEach(Array(appState.claudeQueuedMessages.enumerated()), id: \.offset) { index, message in
+                    HStack(spacing: appState.sf(4)) {
+                        Text(message).font(.system(size: appState.sf(10.5))).lineLimit(1).truncationMode(.tail)
+                        Spacer()
+                        Button {
+                            if appState.claudeQueuedMessages.indices.contains(index) {
+                                appState.claudeQueuedMessages.remove(at: index)
+                            }
+                        } label: { Image(systemName: "xmark").font(.system(size: appState.sf(8))) }
+                        .buttonStyle(.plain)
+                        .help("Remove from queue")
+                    }
+                    .padding(.leading, appState.sf(15))
+                }
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, appState.sf(10))
@@ -654,6 +674,19 @@ struct ClaudePanel: View {
             .onKeyPress(.downArrow) { moveCompletionSelection(1) }
             .onKeyPress(.tab) { acceptSelectedCompletion() }
             .onKeyPress(.return, phases: .down) { press in
+                // "Use Ctrl/⌘+Enter to send": then Return breaks the line
+                // and ⌘↩ / ⌃↩ sends, as in the extension.
+                if appState.claudeUseCtrlEnterToSend {
+                    if !press.modifiers.isDisjoint(with: [.command, .control]) {
+                        return activeCompletion != nil ? acceptSelectedCompletion() : sendIfPossible()
+                    }
+                    if press.modifiers.isDisjoint(with: [.shift, .option]) {
+                        if activeCompletion != nil { return acceptSelectedCompletion() }
+                        NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                        return .handled
+                    }
+                    return .ignored
+                }
                 // Modified Return is left to the field so it can break lines.
                 guard press.modifiers.isDisjoint(with: [.shift, .option, .command, .control]) else {
                     return .ignored
@@ -870,6 +903,12 @@ struct ClaudePanel: View {
         }
         guard appState.claudeIsStreaming else { return .ignored }
         appState.interruptClaude()
+        return .handled
+    }
+
+    private func sendIfPossible() -> KeyPress.Result {
+        guard canSubmit else { return .ignored }
+        submit()
         return .handled
     }
 

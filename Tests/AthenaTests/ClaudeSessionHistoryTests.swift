@@ -47,6 +47,7 @@ struct ClaudeSessionHistoryTests {
             case .notice(let text, _):       return "notice: \(text)"
             case .permission:                return "permission"
             case .summary:                   return "summary"
+            case .compaction:                return "compaction"
             }
         }
     }

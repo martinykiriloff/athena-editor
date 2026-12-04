@@ -354,6 +354,8 @@ final class AppState {
         get { claudeTarget.claudeSideQuestionOpen }
         set { claudeTarget.claudeSideQuestionOpen = newValue }
     }
+    /// Return breaks the line and ⌘/⌃↩ sends (VS Code's `useCtrlEnterToSend`).
+    var claudeUseCtrlEnterToSend: Bool = false
     /// Save an open file before Claude reads or writes it (VS Code's `autosave`).
     var claudeAutosaveEnabled: Bool = true
     /// The agent map, when open.
@@ -1494,6 +1496,7 @@ final class AppState {
         async let cabp = settingsService.value(for: "claudeAllowBypassPermissions", default: false)
         async let caid = settingsService.value(for: "claudeArchiveInactiveDays", default: 14)
         async let cas2 = settingsService.value(for: "claudeAutosave", default: true)
+        async let cces = settingsService.value(for: "claudeUseCtrlEnterToSend", default: false)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1530,6 +1533,7 @@ final class AppState {
         claudeAllowBypassPermissions = await cabp
         claudeArchiveInactiveDays = await caid
         claudeAutosaveEnabled = await cas2
+        claudeUseCtrlEnterToSend = await cces
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr
@@ -3791,6 +3795,9 @@ final class AppState {
             cycleClaudePermissionMode()
         case .claudeToggleFocusView:
             setClaudeFocusView(!claudeFocusView)
+        case .claudeFocusLastMessage:
+            showClaudePanel = true
+            claudeScrollTarget = claudeTimeline.last?.id
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:

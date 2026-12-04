@@ -13,6 +13,8 @@ final class ClaudeConversation: Identifiable {
     let service: ClaudeAgentService
     /// A name the user gave the tab, if any.
     var customTitle: String?
+    /// The CLI's title for it, generated from the first prompt.
+    var generatedTitle: String?
     /// Finished a turn while another tab was on screen.
     var hasUnseenCompletion: Bool = false
     /// What was typed in this tab's composer but not sent.
@@ -116,6 +118,7 @@ final class ClaudeConversation: Identifiable {
     /// The tab's name: the user's, else the first prompt, else "New conversation".
     var title: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
+        if let generatedTitle, !generatedTitle.isEmpty { return generatedTitle }
         for item in claudeTimeline {
             if case .user(let text, _, _) = item.kind, !text.isEmpty {
                 let line = text.split(separator: "\n").first.map(String.init) ?? text

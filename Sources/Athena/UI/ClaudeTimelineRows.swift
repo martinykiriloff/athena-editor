@@ -515,6 +515,15 @@ struct ClaudeNoticeRow: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if level == .error {
+                Button("Copy error") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: appState.sf(9.5)))
+                .foregroundStyle(Color.accentColor)
+            }
         }
         .padding(appState.sf(8))
         .background(tint.opacity(level == .info ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: appState.sf(6)))

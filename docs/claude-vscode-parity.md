@@ -29,8 +29,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Spinner verbs while working; custom verbs (setting) | ✅ | `status` |
 | Scroll to bottom on send (setting) | ✅ | — |
 | Thinking blocks, collapsible, token count | 🟡 | — |
-| Compaction: "Compacted chat" marker, compact now from the usage ring | ❌ | `/compact` |
-| Error banners with "Copy error" | 🟡 | — |
+| Compaction: "Compacted chat · auto · Nk tokens freed" with its summary; compact now from the usage ring | ✅ | `compact_boundary`, `/compact` |
+| Error notices with "Copy error" | ✅ | — |
 
 ## 2. Checkpoints
 
@@ -48,8 +48,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
-| Queue messages while Claude works; remove a queued one | 🟡 | `cancel_async_message` |
-| Ctrl/⌘+Enter to send (setting) | ❌ | — |
+| Queue messages while Claude works; remove a queued one | ✅ (queued in Athena until the turn ends) | — |
+| Ctrl/⌘+Enter to send (setting) | ✅ | — |
 | Selection chip, "Ask Claude to edit…" | ✅ | — |
 | Model list from the CLI, model pill (effort, fast) | ✅ | `initialize` models, `set_model` |
 | Effort level per model (menu cycles; pill shows it), saved to user settings | ✅ (no drag control) | `update_settings`, `apply_flag_settings`, `get_settings` |
@@ -81,7 +81,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Several conversations at once (tabs), each with its own CLI and draft | ✅ | one CLI process each |
 | Session manager: list, search, filter by status, status dots | ✅ | transcripts |
 | Groups: new, new from session, rename, delete, add/remove session, start new session in group | ✅ | — |
-| Rename session tab; generated titles | 🟡 (rename; no generated titles) | `rename_session`, `generate_session_title` |
+| Rename session tab; generated titles | ✅ | `rename_session`, `generate_session_title` |
 | Mark unread/read; archive, unarchive, auto-archive after N days (setting) | ✅ | — |
 | Reopen closed session (⌘⇧T, only when a Claude tab was closed last) | ✅ | — |
 | New conversation in a new tab (⇧⌘Esc, header, menu, /new); Clear conversation in place | 🟡 (no ⌘N setting) | — |
@@ -119,7 +119,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 |---|---|---|
 | Shares selection / open file (settings) | ✅ | — |
 | Insert @-mention (⌥K), focus/blur (⌘Esc), open (⌘⇧Esc) | ✅ | — |
-| Focus last message | ❌ | — |
+| Focus last message (bindable command) | ✅ | — |
 | Diagnostics for Claude: new problems after each edit reported back | ✅ (as the extension's PostToolUse hook; the getDiagnostics MCP tool not yet) | `hook_callback` |
 | Save files before Claude reads/writes them (autosave setting) | ✅ | `hook_callback` (PreToolUse) |
 | Environment variables, process wrapper (settings) | ❌ | launch |

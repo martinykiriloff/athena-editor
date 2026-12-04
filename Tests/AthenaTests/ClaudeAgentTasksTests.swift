@@ -115,3 +115,46 @@ struct ClaudePlanCommentTests {
         #expect(AppState.claudePlanApprovalInput(.object(["plan": .string("x")]), comments: [])["userFeedback"] == nil)
     }
 }
+
+@Suite("Claude composer and timeline extras")
+@MainActor
+struct ClaudeTimelineExtrasTests {
+
+    @Test func compactionRowWithItsSummary() {
+        var decoder = ClaudeStreamDecoder()
+        let boundary = decoder.decode(line: #"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual","pre_tokens":42310}}"#)
+        #expect(boundary == [.compacted(trigger: "manual", preTokens: 42310)])
+        let summary = decoder.decode(line: #"{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued…"}}"#)
+        #expect(summary == [.compactSummary("This session is being continued…")])
+
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.apply(boundary[0])
+        state.apply(summary[0])
+        guard case .compaction(let trigger, let freed, let text) = state.claudeTimeline.last?.kind else {
+            Issue.record("no compaction row"); return
+        }
+        #expect(trigger == "manual" && freed == 42310 && text == "This session is being continued…")
+    }
+
+    @Test func tabTitlePrefersYoursThenGenerated() {
+        let conversation = ClaudeConversation()
+        conversation.claudeTimeline = [.init(id: "u", kind: .user(text: "why does checkout fail when…", attachments: [], contexts: []))]
+        #expect(conversation.title == "why does checkout fail when…")
+        conversation.generatedTitle = "Checkout failure"
+        #expect(conversation.title == "Checkout failure")
+        conversation.customTitle = "Bug 412"
+        #expect(conversation.title == "Bug 412")
+    }
+
+    @Test func focusLastMessageScrollsThere() async {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.showClaudePanel = false
+        state.claudeTimeline = [.init(id: "a", kind: .notice(text: "x", level: .info)),
+                                .init(id: "b", kind: .notice(text: "y", level: .info))]
+        await state.perform(.claudeFocusLastMessage)
+        #expect(state.showClaudePanel)
+        #expect(state.claudeScrollTarget == "b")
+    }
+}

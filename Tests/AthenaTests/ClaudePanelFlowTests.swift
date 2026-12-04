@@ -178,6 +178,10 @@ struct ClaudePanelFlowTests {
         let export = try #require(state.claudeExport)
         #expect(export.text.contains("PINEAPPLE"))
         #expect(export.defaultFilename.hasSuffix(".txt"))
+
+        // The tab is named by the CLI from the first prompt.
+        try await waitFor("the generated title", timeout: .seconds(60)) { state.claudeActiveConversation.generatedTitle != nil }
+        #expect(state.claudeActiveConversation.title == state.claudeActiveConversation.generatedTitle)
     }
 
     /// Status and Account & usage come from the running CLI — no prompt,

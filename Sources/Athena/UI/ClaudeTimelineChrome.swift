@@ -178,3 +178,43 @@ struct ClaudeFoldEndRow: View {
         .accessibilityLabel("Collapse \(fold.summary)")
     }
 }
+
+// MARK: - ClaudeCompactionRow
+
+/// "Compacted chat · auto · 42k tokens freed"; opens to the summary that
+/// replaced the earlier turns.
+struct ClaudeCompactionRow: View {
+    @Environment(AppState.self) private var appState
+
+    let trigger: String
+    let freedTokens: Int
+    let summary: String?
+
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: appState.sf(4)) {
+            Button { open.toggle() } label: {
+                HStack(spacing: appState.sf(5)) {
+                    Text("Compacted chat · \(trigger == "manual" ? "manual" : "auto") · \(Int((Double(freedTokens) / 1000).rounded()))k tokens freed")
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: appState.sf(8)))
+                    Spacer()
+                }
+                .font(.system(size: appState.sf(10.5)))
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                if let summary {
+                    AssistantTextRow(text: summary, isStreaming: false).padding(.horizontal, -appState.sf(12))
+                } else {
+                    Text("Conversation was compacted to free up context.")
+                        .font(.system(size: appState.sf(11))).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, appState.sf(14))
+        .padding(.vertical, appState.sf(4))
+    }
+}

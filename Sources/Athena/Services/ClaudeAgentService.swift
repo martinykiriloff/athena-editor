@@ -342,6 +342,11 @@ actor ClaudeAgentService {
         ClaudePermissionRules(json: try await request(subtype: "list_permission_rules", fields: [:]))
     }
 
+    /// A short title for a conversation from its first prompt.
+    func generateSessionTitle(from description: String) async throws -> String? {
+        try await request(subtype: "generate_session_title", fields: ["description": description])["title"]?.stringValue
+    }
+
     /// Titles the session (`rename_session`), as the extension's tab rename.
     func renameSession(_ sessionId: String, title: String) async throws {
         _ = try await request(subtype: "rename_session", fields: ["title": title, "source": "host", "session_id": sessionId])
