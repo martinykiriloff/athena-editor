@@ -68,9 +68,9 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 |---|---|---|
 | Permission card with the CLI's suggestions ("don't ask again", "allow access to …") | ✅ | `can_use_tool` |
 | Reject with a message | ✅ | — |
-| Questions: several per request as tabs, option previews, "Other" | 🟡 (no tabs, no previews) | AskUserQuestion |
+| Questions: several per request as tabs, option previews (markdown), "Type your answer…", Submit answers | ✅ | AskUserQuestion, `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT` |
 | Plan review: approve (auto mode / auto-accept / manual), keep planning | ✅ | ExitPlanMode |
-| Plan review: comment on selected plan text | ❌ | deny message |
+| Plan review: comment on selected plan text; comments sent with approval or keep planning | ✅ | `userFeedback`/`userComments`, deny message |
 | Edit review: side-by-side diff, per-change accept/reject, editable proposal | ✅ | `updatedInput` |
 | Sandbox network-access prompt | ❌ | `can_use_tool` |
 

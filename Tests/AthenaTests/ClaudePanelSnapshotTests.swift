@@ -289,4 +289,16 @@ struct ClaudePanelSnapshotTests {
         try await render(ClaudePanel(), state: state, name: "side-question", size: CGSize(width: 380, height: 460))
         try await render(ClaudeAgentMap(), state: state, name: "agent-map", size: CGSize(width: 520, height: 480))
     }
+
+    @Test func questionTabsAndPreview() async throws {
+        let state = makeState()
+        func question(_ text: String) -> ClaudeQuestion { ClaudeQuestion(json: try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))! }
+        let questions = [
+            question(#"{"question":"Which layout should the settings page use?","header":"Layout","options":[{"label":"Sidebar","description":"Sections listed on the left","preview":"```\n┌──────┬─────────────┐\n│ Nav  │  Settings   │\n└──────┴─────────────┘\n```"},{"label":"Tabs","description":"Sections as tabs on top"}]}"#),
+            question(#"{"question":"Persist the theme where?","header":"Storage","options":[{"label":"localStorage"},{"label":"Cookie"}]}"#),
+            question(#"{"question":"Which browsers?","header":"Browsers","multiSelect":true,"options":[{"label":"Chrome"},{"label":"Safari"}]}"#),
+        ]
+        try await render(ClaudeQuestionCard(questions: questions) { _ in }, state: state, name: "question-tabs",
+                         size: CGSize(width: 380, height: 460))
+    }
 }

@@ -200,6 +200,8 @@ struct ClaudeMessageTextView: NSViewRepresentable {
     let markdown: String
     let style: ClaudeRichText.Style
     var isStreaming: Bool = false
+    /// The selected text as it changes (plan comments use it).
+    var onSelectionChange: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -220,10 +222,12 @@ struct ClaudeMessageTextView: NSViewRepresentable {
             .cursor: NSCursor.pointingHand,
         ]
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.delegate = context.coordinator
         return view
     }
 
     func updateNSView(_ view: MessageTextView, context: Context) {
+        context.coordinator.onSelectionChange = onSelectionChange
         let key = Coordinator.Key(markdown: markdown, style: style, streaming: isStreaming)
         guard key != context.coordinator.key else { return }
         context.coordinator.key = key
@@ -244,13 +248,20 @@ struct ClaudeMessageTextView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         struct Key: Equatable {
             let markdown: String
             let style: ClaudeRichText.Style
             let streaming: Bool
         }
         var key: Key?
+        var onSelectionChange: ((String) -> Void)?
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let onSelectionChange, let view = notification.object as? NSTextView else { return }
+            let range = view.selectedRange()
+            onSelectionChange(range.length > 0 ? (view.string as NSString).substring(with: range) : "")
+        }
     }
 }
 

@@ -72,3 +72,46 @@ struct ClaudeAgentTasksTests {
         #expect(state.claudeTimeline.isEmpty, "a side question never enters the conversation")
     }
 }
+
+@Suite("Claude question previews")
+struct ClaudeQuestionPreviewTests {
+
+    @Test func optionsCarryTheirPreview() throws {
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"question":"Which layout?","header":"Layout","multiSelect":false,"options":[{"label":"Sidebar","description":"Nav on the left","preview":"```\n| nav | main |\n```"},{"label":"Top bar","description":"Nav on top","preview":""}]}"#.utf8))
+        let question = try #require(ClaudeQuestion(json: json))
+        #expect(question.options[0].preview?.contains("nav") == true)
+        #expect(question.options[1].preview == nil, "an empty preview is no preview")
+    }
+
+    /// The CLI is told to send markdown previews, as the extension tells it.
+    @Test func previewsAreRequested() {
+        let env = ClaudeAgentService.environment(for: ClaudeAgentConfig(), extraPaths: [])
+        #expect(env["CLAUDE_CODE_QUESTION_PREVIEW_FORMAT"] == "markdown")
+    }
+}
+
+@Suite("Claude plan comments")
+@MainActor
+struct ClaudePlanCommentTests {
+
+    private let rejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection: "
+
+    @Test func keepPlanningMessagesAreTheExtensions() {
+        #expect(AppState.claudeKeepPlanningMessage(feedback: "", comments: [])
+                == "User chose to stay in plan mode and continue planning")
+        #expect(AppState.claudeKeepPlanningMessage(feedback: "use Redis", comments: []) == rejected + " use Redis")
+        let comment = ClaudePlanComment(selectedText: "Store sessions in memory", comment: "Use Redis")
+        #expect(AppState.claudeKeepPlanningMessage(feedback: "", comments: [comment])
+                == "User chose to stay in plan mode and continue planning\n\nComments on the plan:\n[Re: \"Store sessions in memory\"] Use Redis")
+    }
+
+    /// Approving with comments sends them as userFeedback / userComments.
+    @Test func approvingCarriesComments() {
+        let comment = ClaudePlanComment(id: "c1", selectedText: "# Plan", comment: "Add tests")
+        let input = AppState.claudePlanApprovalInput(.object(["plan": .string("# Plan")]), comments: [comment])
+        #expect(input["plan"]?.stringValue == "# Plan")
+        #expect(input["userFeedback"]?.stringValue == "[Re: \"# Plan\"] Add tests")
+        #expect(input["userComments"]?.arrayValue?.first?["comment"]?.stringValue == "Add tests")
+        #expect(AppState.claudePlanApprovalInput(.object(["plan": .string("x")]), comments: [])["userFeedback"] == nil)
+    }
+}

@@ -625,13 +625,10 @@ extension AppState {
     /// happen atomically with the approval, before Claude's first edit.
     func resolveClaudePlan(_ request: ClaudePermissionRequest, decision: ClaudePlanDecision) {
         switch decision {
-        case .keepPlanning(let feedback):
-            let message = feedback.isEmpty
-                ? "The user wants to keep planning. Ask what they'd like changed."
-                : "The user wants to keep planning. Revise the plan: \(feedback)"
-            resolveClaudePermission(request, decision: .deny(message: message))
+        case .keepPlanning(let feedback, let comments):
+            resolveClaudePermission(request, decision: .deny(message: Self.claudeKeepPlanningMessage(feedback: feedback, comments: comments)))
 
-        case .approve(let mode):
+        case .approve(let mode, let comments):
             let setMode = ClaudePermissionSuggestion(
                 id: -1,
                 label: mode.title,
@@ -641,8 +638,31 @@ extension AppState {
                     "destination": .string("session"),
                 ])
             )
-            resolveClaudePermission(claudePlanWithEdits(request), decision: .allowAlways(suggestion: setMode))
+            let withEdits = claudePlanWithEdits(request)
+            let approved = withEdits.replacingInput(Self.claudePlanApprovalInput(withEdits.input, comments: comments))
+            resolveClaudePermission(approved, decision: .allowAlways(suggestion: setMode))
         }
+    }
+
+    /// What an approval sends: the plan, and — as in the extension — any
+    /// comments as `userFeedback` lines and `userComments`.
+    nonisolated static func claudePlanApprovalInput(_ input: JSONValue, comments: [ClaudePlanComment]) -> JSONValue {
+        guard !comments.isEmpty, var object = input.objectValue else { return input }
+        object["userFeedback"] = .string(comments.map(\.feedbackLine).joined(separator: "\n"))
+        object["userComments"] = .array(comments.map {
+            .object(["id": .string($0.id), "selectedText": .string($0.selectedText), "comment": .string($0.comment)])
+        })
+        return .object(object)
+    }
+
+    /// The extension's "keep planning" messages, word for word.
+    nonisolated static func claudeKeepPlanningMessage(feedback: String, comments: [ClaudePlanComment]) -> String {
+        let rejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection: "
+        let stayed = "User chose to stay in plan mode and continue planning"
+        let typed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = typed.isEmpty ? stayed : "\(rejected) \(typed)"
+        guard !comments.isEmpty else { return head }
+        return "\(head)\n\nComments on the plan:\n" + comments.map(\.feedbackLine).joined(separator: "\n")
     }
 
     /// The plan request with any edits the user made to the plan file in the

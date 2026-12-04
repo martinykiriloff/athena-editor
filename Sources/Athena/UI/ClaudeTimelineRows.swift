@@ -643,9 +643,13 @@ struct ClaudeQuestionCard: View {
 
     @State private var selections: [String: Set<String>] = [:]
     @State private var otherText: [String: String] = [:]
+    /// The question shown, when there are several (one tab each).
+    @State private var current = 0
+    /// The option whose preview is shown, per question.
+    @State private var highlighted: [String: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: appState.sf(12)) {
+        VStack(alignment: .leading, spacing: appState.sf(10)) {
             HStack(spacing: appState.sf(6)) {
                 Image(systemName: "questionmark.bubble.fill")
                     .font(.system(size: appState.sf(11)))
@@ -655,12 +659,14 @@ struct ClaudeQuestionCard: View {
                 Spacer()
             }
 
-            ForEach(questions) { question in
-                questionBlock(question)
+            if questions.count > 1 { tabs }
+
+            if questions.indices.contains(current) {
+                questionBlock(questions[current])
             }
 
             HStack(spacing: appState.sf(6)) {
-                Button("Submit") { onAnswer(answers) }
+                Button("Submit answers") { onAnswer(answers) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(!isComplete)
@@ -668,6 +674,11 @@ struct ClaudeQuestionCard: View {
                 Button("Skip") { onAnswer(nil) }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                if questions.count > 1 && current < questions.count - 1 {
+                    Button("Next") { current += 1 }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
                 Spacer()
             }
         }
@@ -682,9 +693,36 @@ struct ClaudeQuestionCard: View {
         .padding(.vertical, appState.sf(4))
     }
 
+    /// One tab per question, marked once answered.
+    private var tabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: appState.sf(4)) {
+                ForEach(Array(questions.enumerated()), id: \.element.id) { index, question in
+                    let answered = answers[question.question] != nil
+                    Button { current = index } label: {
+                        HStack(spacing: appState.sf(3)) {
+                            if answered {
+                                Image(systemName: "checkmark").font(.system(size: appState.sf(8), weight: .bold))
+                            }
+                            Text(question.header.isEmpty ? "Question \(index + 1)" : question.header)
+                                .font(.system(size: appState.sf(10.5), weight: index == current ? .semibold : .regular))
+                        }
+                        .padding(.horizontal, appState.sf(7))
+                        .padding(.vertical, appState.sf(3))
+                        .background(index == current ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05),
+                                    in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(index == current ? .isSelected : [])
+                    .accessibilityValue(answered ? "Answered" : "Not answered")
+                }
+            }
+        }
+    }
+
     private func questionBlock(_ question: ClaudeQuestion) -> some View {
         VStack(alignment: .leading, spacing: appState.sf(6)) {
-            if !question.header.isEmpty {
+            if !question.header.isEmpty && questions.count == 1 {
                 Text(question.header.uppercased())
                     .font(.system(size: appState.sf(9), weight: .semibold))
                     .tracking(0.6)
@@ -698,7 +736,7 @@ struct ClaudeQuestionCard: View {
                 optionRow(option, in: question)
             }
 
-            TextField("Other…", text: Binding(
+            TextField("Type your answer…", text: Binding(
                 get: { otherText[question.id] ?? "" },
                 set: { value in
                     otherText[question.id] = value
@@ -708,7 +746,36 @@ struct ClaudeQuestionCard: View {
             ))
             .textFieldStyle(.roundedBorder)
             .font(.system(size: appState.sf(11)))
+            .onSubmit { if current < questions.count - 1 { current += 1 } }
+
+            if question.options.contains(where: { $0.preview != nil }) {
+                previewPane(question)
+            }
         }
+    }
+
+    /// The highlighted option's preview, captioned with its label.
+    private func previewPane(_ question: ClaudeQuestion) -> some View {
+        let label = highlighted[question.id]
+            ?? question.options.first { selections[question.id]?.contains($0.label) == true }?.label
+            ?? question.options.first?.label
+        let option = question.options.first { $0.label == label }
+        return VStack(alignment: .leading, spacing: appState.sf(4)) {
+            if let label {
+                Text(label).font(.system(size: appState.sf(9.5), weight: .semibold)).foregroundStyle(.secondary)
+            }
+            if let preview = option?.preview {
+                AssistantTextRow(text: preview, isStreaming: false)
+                    .padding(.horizontal, -appState.sf(12))
+            } else {
+                Text("No preview for this option").font(.system(size: appState.sf(10.5))).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(appState.sf(8))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: appState.sf(6)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Preview: \(label ?? "")")
     }
 
     private func optionRow(_ option: ClaudeQuestion.Option, in question: ClaudeQuestion) -> some View {
@@ -746,17 +813,25 @@ struct ClaudeQuestionCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in if inside { highlighted[question.id] = option.label } }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func toggle(_ label: String, in question: ClaudeQuestion) {
-        var current = selections[question.id] ?? []
+        var chosen = selections[question.id] ?? []
+        highlighted[question.id] = label
         if question.multiSelect {
-            if current.contains(label) { current.remove(label) } else { current.insert(label) }
+            if chosen.contains(label) { chosen.remove(label) } else { chosen.insert(label) }
         } else {
-            current = [label]
+            chosen = [label]
             otherText[question.id] = ""
         }
-        selections[question.id] = current
+        selections[question.id] = chosen
+        // A single choice moves on to the next question, as in the extension.
+        if !question.multiSelect, let index = questions.firstIndex(of: question), index == current,
+           current < questions.count - 1 {
+            current += 1
+        }
     }
 
     /// The answer per question: chosen labels in option order, then any
@@ -781,10 +856,10 @@ struct ClaudeQuestionCard: View {
 
 /// How the user answers a plan.
 enum ClaudePlanDecision: Equatable {
-    /// Approve and continue in the given mode.
-    case approve(ClaudePermissionMode)
-    /// Keep planning, with what to change.
-    case keepPlanning(feedback: String)
+    /// Approve and continue in the given mode; comments go along as feedback.
+    case approve(ClaudePermissionMode, comments: [ClaudePlanComment] = [])
+    /// Keep planning, with what to change and any comments on the plan.
+    case keepPlanning(feedback: String, comments: [ClaudePlanComment] = [])
 }
 
 /// `ExitPlanMode`'s plan, rendered as the document it is, with the three
@@ -798,6 +873,11 @@ struct ClaudePlanCard: View {
     @State private var feedback = ""
     @State private var isGivingFeedback = false
     @FocusState private var feedbackFocused: Bool
+    /// Comments on passages of the plan, and the one being written.
+    @State private var comments: [ClaudePlanComment] = []
+    @State private var selection = ""
+    @State private var commentPassage: String?
+    @State private var commentText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: appState.sf(8)) {
@@ -805,7 +885,7 @@ struct ClaudePlanCard: View {
                 Image(systemName: "list.bullet.clipboard.fill")
                     .font(.system(size: appState.sf(11)))
                     .foregroundStyle(Color.accentColor)
-                Text("Ready to code?")
+                Text(comments.isEmpty ? "Accept this plan?" : "Continue planning")
                     .font(.system(size: appState.sf(12), weight: .semibold))
                 Spacer()
                 if let path = plan.filePath {
@@ -822,12 +902,15 @@ struct ClaudePlanCard: View {
             }
 
             ScrollView {
-                AssistantTextRow(text: plan.text, isStreaming: false)
+                AssistantTextRow(text: plan.text, isStreaming: false,
+                                 onSelectionChange: { selection = $0.trimmingCharacters(in: .whitespacesAndNewlines) })
                     .padding(.horizontal, appState.sf(-12))
             }
             .frame(maxHeight: appState.sf(360))
             .padding(appState.sf(8))
             .background(Color(nsColor: .textBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: appState.sf(6)))
+
+            commentsSection
 
             if isGivingFeedback {
                 feedbackEditor
@@ -846,10 +929,66 @@ struct ClaudePlanCard: View {
         .padding(.vertical, appState.sf(4))
     }
 
+    /// "Select text in the preview to add comments", the comments so far,
+    /// and the one being written.
+    @ViewBuilder
+    private var commentsSection: some View {
+        VStack(alignment: .leading, spacing: appState.sf(5)) {
+            if !comments.isEmpty {
+                Text("Comments (\(comments.count))").font(.system(size: appState.sf(10.5), weight: .semibold))
+                ForEach(comments) { comment in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\"" + (comment.selectedText.count > 80 ? String(comment.selectedText.prefix(80)) + "…" : comment.selectedText) + "\"")
+                                .font(.system(size: appState.sf(10), design: .serif)).italic().foregroundStyle(.secondary)
+                            Text(comment.comment).font(.system(size: appState.sf(11)))
+                        }
+                        Spacer()
+                        Button("×") { comments.removeAll { $0.id == comment.id } }
+                            .buttonStyle(.plain)
+                            .help("Remove comment")
+                    }
+                }
+            }
+            if let passage = commentPassage {
+                TextField("Comment on “\(passage.prefix(40))…”", text: $commentText, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: appState.sf(11)))
+                    .onSubmit(addComment)
+                HStack {
+                    Button("Add comment", action: addComment).controlSize(.small)
+                        .disabled(commentText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Cancel") { commentPassage = nil; commentText = "" }.controlSize(.small)
+                }
+            } else {
+                HStack {
+                    Text(comments.isEmpty ? "Select text in the preview to add comments"
+                         : "\(comments.count) comment\(comments.count == 1 ? "" : "s") will be included as feedback")
+                        .font(.system(size: appState.sf(10.5)))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !selection.isEmpty {
+                        Button("Comment on selection") { commentPassage = selection }
+                            .controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    private func addComment() {
+        guard let passage = commentPassage else { return }
+        let text = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        comments.append(ClaudePlanComment(selectedText: passage, comment: text))
+        commentPassage = nil
+        commentText = ""
+    }
+
     private var buttons: some View {
         VStack(alignment: .leading, spacing: appState.sf(6)) {
             Button {
-                onDecision(.approve(.acceptEdits))
+                onDecision(.approve(.acceptEdits, comments: comments))
             } label: {
                 Text("Yes, and auto-accept edits").frame(maxWidth: .infinity)
             }
@@ -858,7 +997,7 @@ struct ClaudePlanCard: View {
             .keyboardShortcut(.defaultAction)
 
             Button {
-                onDecision(.approve(.normal))
+                onDecision(.approve(.normal, comments: comments))
             } label: {
                 Text("Yes, and manually approve edits").frame(maxWidth: .infinity)
             }
@@ -866,10 +1005,14 @@ struct ClaudePlanCard: View {
             .controlSize(.small)
 
             Button {
-                isGivingFeedback = true
-                feedbackFocused = true
+                if comments.isEmpty {
+                    isGivingFeedback = true
+                    feedbackFocused = true
+                } else {
+                    onDecision(.keepPlanning(feedback: "", comments: comments))
+                }
             } label: {
-                Text("No, keep planning").frame(maxWidth: .infinity)
+                Text(comments.isEmpty ? "No, keep planning" : "Send feedback and keep planning").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -885,7 +1028,7 @@ struct ClaudePlanCard: View {
                 .focused($feedbackFocused)
                 .onSubmit { submitFeedback() }
             HStack(spacing: appState.sf(6)) {
-                Button("Send feedback") { submitFeedback() }
+                Button(feedback.trimmingCharacters(in: .whitespaces).isEmpty ? "No, keep planning" : "Send feedback and keep planning") { submitFeedback() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 Button("Cancel") { isGivingFeedback = false }
@@ -898,6 +1041,6 @@ struct ClaudePlanCard: View {
 
     private func submitFeedback() {
         let trimmed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
-        onDecision(.keepPlanning(feedback: trimmed))
+        onDecision(.keepPlanning(feedback: trimmed, comments: comments))
     }
 }

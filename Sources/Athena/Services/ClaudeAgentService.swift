@@ -651,6 +651,9 @@ actor ClaudeAgentService {
         // SDK sessions only snapshot files before edits when asked; those
         // snapshots are what "Rewind code to here" restores.
         env["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"] = "1"
+        // Questions may carry a markdown preview per option, as the
+        // extension asks for (toolConfig.askUserQuestion.previewFormat).
+        env["CLAUDE_CODE_QUESTION_PREVIEW_FORMAT"] = "markdown"
         return withoutParentSession(env)
     }
 

@@ -562,6 +562,9 @@ struct ClaudeQuestion: Identifiable, Sendable, Equatable {
     struct Option: Identifiable, Sendable, Equatable {
         let label: String
         let description: String
+        /// Markdown shown beside the options while this one is highlighted
+        /// (CLAUDE_CODE_QUESTION_PREVIEW_FORMAT=markdown, as the extension sets).
+        var preview: String? = nil
         var id: String { label }
     }
 
@@ -579,7 +582,9 @@ struct ClaudeQuestion: Identifiable, Sendable, Equatable {
         self.multiSelect = json["multiSelect"]?.boolValue ?? false
         self.options = (json["options"]?.arrayValue ?? []).compactMap { option in
             guard let label = option["label"]?.stringValue else { return nil }
-            return Option(label: label, description: option["description"]?.stringValue ?? "")
+            let preview = option["preview"]?.stringValue
+            return Option(label: label, description: option["description"]?.stringValue ?? "",
+                          preview: preview?.isEmpty == false ? preview : nil)
         }
     }
 
@@ -591,6 +596,22 @@ struct ClaudeQuestion: Identifiable, Sendable, Equatable {
         object["answers"] = .object(answers.mapValues(JSONValue.string))
         return .object(object)
     }
+}
+
+/// A comment on a passage of the plan (the extension's plan comments).
+struct ClaudePlanComment: Identifiable, Sendable, Equatable {
+    let id: String
+    let selectedText: String
+    let comment: String
+
+    init(id: String = UUID().uuidString, selectedText: String, comment: String) {
+        self.id = id
+        self.selectedText = selectedText
+        self.comment = comment
+    }
+
+    /// The extension's line for it: `[Re: "<passage>"] <comment>`.
+    var feedbackLine: String { "[Re: \"\(selectedText)\"] \(comment)" }
 }
 
 /// The plan `ExitPlanMode` asks the user to approve.

@@ -1189,6 +1189,7 @@ struct AssistantTextRow: View {
 
     let text: String
     let isStreaming: Bool
+    var onSelectionChange: ((String) -> Void)? = nil
 
     var body: some View {
         // One native text view per reply: it selects across paragraphs and
@@ -1196,7 +1197,8 @@ struct AssistantTextRow: View {
         ClaudeMessageTextView(
             markdown: text,
             style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
-            isStreaming: isStreaming
+            isStreaming: isStreaming,
+            onSelectionChange: onSelectionChange
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, appState.sf(12))
