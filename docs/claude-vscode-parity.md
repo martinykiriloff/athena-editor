@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Output styles, MCP servers, Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: MCP servers, Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -52,11 +52,11 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Ctrl/⌘+Enter to send (setting) | ❌ | — |
 | Selection chip, "Ask Claude to edit…" | ✅ | — |
 | Model list from the CLI, model pill (effort, fast) | ✅ | `initialize` models, `set_model` |
-| Effort level per model (menu cycles; pill shows it) | ✅ (no drag control) | `apply_flag_settings`, `get_settings` |
+| Effort level per model (menu cycles; pill shows it), saved to user settings | ✅ (no drag control) | `update_settings`, `apply_flag_settings`, `get_settings` |
 | Fast mode toggle, where the model supports it | ✅ | `/fast` |
 | Thinking toggle | ✅ | `set_max_thinking_tokens` |
 | Permission modes incl. **Don't ask**; the extension's availability rules and Shift+Tab cycle | ✅ | `set_permission_mode` |
-| Output styles picker; build a custom style | ❌ | `reload_output_styles` |
+| Output styles picker (saved per project); build a custom style | 🟡 (no style builder yet) | `update_settings` localSettings |
 | Prompt suggestions | ❌ | `set_prompt_suggestions_paused` |
 | Voice dictation | ❌ | claude.ai voice (needs sign-in) |
 | Context usage ring | ✅ | `get_context_usage` |

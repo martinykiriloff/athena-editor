@@ -29,7 +29,7 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case attachFile, mentionFile, rewind, exportConversation, bookmarks
     case clearConversation, newConversation, resumeConversation
     case switchModel, accountUsage, thinking, effort, fastMode
-    case status, instructions, openInTerminal
+    case status, outputStyles, instructions, openInTerminal
     case generalConfig, focusView
     case helpDocs
     case feedback
@@ -88,6 +88,7 @@ enum ClaudeCommandMenu {
             action(.model, "Account & usage…", "View account info and usage", .accountUsage),
             action(.model, "Thinking", "Toggle extended thinking mode", .thinking, isOn: thinkingOn),
 
+            action(.customize, "Output styles", "Change response formatting style", .outputStyles),
             action(.customize, "Status", "Version, session, account, model and server details", .status),
             action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),
             action(.customize, "Open Claude in Terminal", "Open a new Claude instance in the Terminal", .openInTerminal),

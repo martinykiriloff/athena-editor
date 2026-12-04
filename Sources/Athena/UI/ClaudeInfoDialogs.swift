@@ -266,3 +266,52 @@ private struct ClaudeContextContent: View {
         .task { appState.refreshClaudeContextUsage() }
     }
 }
+
+// MARK: - Output styles
+
+/// "Select an output style": the CLI's styles; the pick is saved for this
+/// project, as in the extension.
+struct ClaudeOutputStylePicker: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Select an output style").font(.headline)
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Close")
+            }
+            if appState.claudeOutputStyles.isEmpty {
+                Text("No output styles available").font(.system(size: 12)).foregroundStyle(.secondary)
+            } else {
+                ForEach(appState.claudeOutputStyles, id: \.self) { style in
+                    Button {
+                        appState.setClaudeOutputStyle(style)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(style == "default" ? "Default" : style).font(.system(size: 12.5))
+                            Spacer()
+                            if style == (appState.claudeOutputStyle ?? "default") {
+                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .padding(8)
+                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("Saved for this project. Your own styles live in ~/.claude/output-styles.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .frame(width: 360)
+    }
+}

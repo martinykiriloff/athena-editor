@@ -220,6 +220,14 @@ extension AppState {
         let generation = claudeSessionGeneration
         Task { [weak self] in
             do {
+                // As the extension: saved in the user's settings, then
+                // applied to this session.
+                do {
+                    try await service.updateSettings(source: "userSettings", ["effortLevel": level])
+                } catch ClaudeAgentError.requestFailed(let message)
+                            where message.contains("unsupported source") || message.contains("Unsupported control request") {
+                    // An older CLI: the session flag below still applies it.
+                }
                 try await service.applyFlagSettings(["effortLevel": level])
             } catch ClaudeAgentError.notRunning {
                 // Applied when the session starts.
@@ -227,6 +235,25 @@ extension AppState {
                 guard let self, generation == self.claudeSessionGeneration else { return }
                 self.claudeEffortLevel = previous
                 self.appendClaudeNotice("Couldn't set effort: \(Self.claudeRequestFailureText(error))", level: .error)
+            }
+        }
+    }
+
+    /// Picks an output style for this project (saved to its local
+    /// settings, as the extension does); rolls back if refused.
+    func setClaudeOutputStyle(_ style: String) {
+        guard style != claudeOutputStyle else { return }
+        let previous = claudeOutputStyle
+        claudeOutputStyle = style
+        let service = claudeAgentService
+        let generation = claudeSessionGeneration
+        Task { [weak self] in
+            do {
+                try await service.updateSettings(source: "localSettings", ["outputStyle": style])
+            } catch {
+                guard let self, generation == self.claudeSessionGeneration else { return }
+                self.claudeOutputStyle = previous
+                self.appendClaudeNotice("Failed to set output style: \(Self.claudeRequestFailureText(error))", level: .error)
             }
         }
     }
@@ -855,6 +882,8 @@ extension AppState {
             guard requestId == "initialize" else { return }
             claudeSlashCommands = ClaudeStreamDecoder.slashCommands(fromInitializePayload: payload)
             claudeAccountInfo = ClaudeAccountInfo(json: payload["account"])
+            claudeOutputStyles = (payload["available_output_styles"]?.arrayValue ?? []).compactMap(\.stringValue)
+            claudeOutputStyle = payload["output_style"]?.stringValue
             let models = ClaudeModelOption.list(fromInitialize: payload)
             if !models.isEmpty { claudeModels = models }
             if let kind = payload["feedback_mode"]?["kind"]?.stringValue {

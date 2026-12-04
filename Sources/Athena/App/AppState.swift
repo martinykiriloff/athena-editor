@@ -420,6 +420,11 @@ final class AppState {
     var claudeSpinnerVerbs: [String] = []
     /// The CLI's models (`initialize`); the built-in three until it answers.
     var claudeModels: [ClaudeModelOption] = ClaudeModelOption.all
+    /// Output styles the CLI offers, and the one in use (`initialize`).
+    var claudeOutputStyles: [String] = []
+    var claudeOutputStyle: String?
+    /// The output style picker, when open.
+    var claudeOutputStylePickerOpen: Bool = false
     /// The session's effort level ("low"…"max"), as the CLI applied it.
     var claudeEffortLevel: String?
     /// Offer Bypass permissions (VS Code's `allowDangerouslySkipPermissions`).

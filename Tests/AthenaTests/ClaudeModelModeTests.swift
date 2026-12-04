@@ -74,4 +74,17 @@ struct ClaudeModelModeTests {
         #expect(["low", "medium", "high", "xhigh", "max", nil].map(ClaudeCommandMenu.effortName)
                 == ["Low", "Medium", "High", "Extra high", "Max", "Auto"])
     }
+
+    /// `initialize` fills in the models and output styles.
+    @Test func initializeFillsModelsAndStyles() throws {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        let payload = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"output_style":"Concise","available_output_styles":["default","Concise","Learning"],"models":[{"value":"opus","displayName":"Opus 5.5"}]}"#.utf8))
+        state.apply(.controlResponse(requestId: "initialize", payload: payload))
+        #expect(state.claudeOutputStyles == ["default", "Concise", "Learning"])
+        #expect(state.claudeOutputStyle == "Concise")
+        #expect(state.claudeModels.map(\.id) == ["opus"])
+        #expect(state.performClaudeMenuAction(.outputStyles))
+        #expect(state.claudeOutputStylePickerOpen)
+    }
 }

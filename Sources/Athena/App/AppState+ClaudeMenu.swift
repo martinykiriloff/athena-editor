@@ -34,6 +34,7 @@ extension AppState {
         case .openInTerminal:       openClaudeInTerminal()
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
         case .status:               claudeInfoDialog = .status
+        case .outputStyles:         claudeOutputStylePickerOpen = true
         case .accountUsage:         claudeInfoDialog = .accountUsage
         case .effort:               cycleClaudeEffort()
         case .fastMode:             sendClaudeMessage("/fast")

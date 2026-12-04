@@ -277,6 +277,12 @@ actor ClaudeAgentService {
 
     // MARK: - Settings
 
+    /// Writes settings to one of the CLI's settings files ("userSettings",
+    /// "localSettings"), as the extension's pickers do.
+    func updateSettings(source: String, _ settings: [String: Any]) async throws {
+        _ = try await request(subtype: "update_settings", fields: ["source": source, "settings": settings])
+    }
+
     /// Applies session settings (effort level, fast mode…) the way the
     /// extension does: `apply_flag_settings`.
     func applyFlagSettings(_ settings: [String: Any]) async throws {
