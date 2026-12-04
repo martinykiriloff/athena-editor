@@ -277,6 +277,12 @@ actor ClaudeAgentService {
 
     // MARK: - Settings
 
+    /// Applies session settings (effort level, fast mode…) the way the
+    /// extension does: `apply_flag_settings`.
+    func applyFlagSettings(_ settings: [String: Any]) async throws {
+        _ = try await request(subtype: "apply_flag_settings", fields: ["settings": settings])
+    }
+
     /// The CLI's settings: `effective` (merged) and where each came from.
     func settings() async throws -> JSONValue {
         try await request(subtype: "get_settings", fields: [:])

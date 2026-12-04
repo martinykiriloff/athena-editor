@@ -434,7 +434,8 @@ struct ClaudeMessageUuidTests {
             #expect(ClaudePermissionMode(cliValue: mode.cliValue) == mode)
         }
         #expect(ClaudePermissionMode(cliValue: "manual") == .normal)
-        #expect(ClaudePermissionMode(cliValue: "dontAsk") == nil)
+        #expect(ClaudePermissionMode(cliValue: "dontAsk") == .dontAsk)
+        #expect(ClaudePermissionMode(cliValue: "notAMode") == nil)
     }
 }
 

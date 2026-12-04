@@ -293,9 +293,11 @@ struct ClaudeResumeHistoryTests {
         return (root, account)
     }
 
+    /// Up to 10 s: the full suite runs hundreds of main-actor tests beside
+    /// this one. Returns as soon as the condition holds.
     private func waitFor(_ condition: () -> Bool) async {
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(3))
+        let deadline = clock.now.advanced(by: .seconds(10))
         while !condition(), clock.now < deadline {
             try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(20)))
         }

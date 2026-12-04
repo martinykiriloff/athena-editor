@@ -11,7 +11,10 @@ extension AppState {
         ClaudeCommandMenu.items(
             thinkingOn: claudeThinkingEnabled,
             focusViewOn: claudeFocusView,
-            cliCommands: claudeSlashCommands
+            cliCommands: claudeSlashCommands,
+            effortLevel: claudeEffortLevel,
+            effortAvailable: !claudeEffortLevels.isEmpty,
+            fastModeAvailable: claudeCurrentModel?.supportsFastMode == true
         )
     }
 
@@ -32,6 +35,8 @@ extension AppState {
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
         case .status:               claudeInfoDialog = .status
         case .accountUsage:         claudeInfoDialog = .accountUsage
+        case .effort:               cycleClaudeEffort()
+        case .fastMode:             sendClaudeMessage("/fast")
         case .feedback:             openClaudeFeedbackForm()
         case .attachFile, .mentionFile, .switchModel, .resumeConversation, .generalConfig:
             return false

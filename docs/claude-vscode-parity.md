@@ -44,18 +44,18 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Effort, Fast mode, Output styles, MCP servers, Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Output styles, MCP servers, Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
 | Queue messages while Claude works; remove a queued one | 🟡 | `cancel_async_message` |
 | Ctrl/⌘+Enter to send (setting) | ❌ | — |
 | Selection chip, "Ask Claude to edit…" | ✅ | — |
-| Model list from the CLI, model pill | 🟡 (fixed list) | `initialize` models |
-| Effort level (click or drag) | ❌ | `apply_flag_settings` |
-| Fast mode toggle | ❌ | `apply_flag_settings` |
+| Model list from the CLI, model pill (effort, fast) | ✅ | `initialize` models, `set_model` |
+| Effort level per model (menu cycles; pill shows it) | ✅ (no drag control) | `apply_flag_settings`, `get_settings` |
+| Fast mode toggle, where the model supports it | ✅ | `/fast` |
 | Thinking toggle | ✅ | `set_max_thinking_tokens` |
-| Permission modes incl. **Don't ask** | 🟡 (no Don't ask) | `set_permission_mode` |
+| Permission modes incl. **Don't ask**; the extension's availability rules and Shift+Tab cycle | ✅ | `set_permission_mode` |
 | Output styles picker; build a custom style | ❌ | `reload_output_styles` |
 | Prompt suggestions | ❌ | `set_prompt_suggestions_paused` |
 | Voice dictation | ❌ | claude.ai voice (needs sign-in) |
@@ -123,7 +123,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Diagnostics for Claude (editor problems) | ❌ | IDE MCP server |
 | Save files before Claude reads/writes them (autosave setting) | ❌ | — |
 | Environment variables, process wrapper (settings) | ❌ | launch |
-| Bypass mode only when allowed (setting) | ❌ | launch |
+| Bypass mode only when allowed (setting) | ✅ | — |
 | Initial permission mode (setting) | ✅ | — |
 | Open Claude in the terminal | ✅ | — |
 | Show logs; logout / login | ❌ | `claude_authenticate` |

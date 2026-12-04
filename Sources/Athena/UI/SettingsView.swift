@@ -547,6 +547,12 @@ struct SettingsView: View {
                     appState.persistSetting(v.rawValue, for: "claudeInitialPermissionMode")
                 }
             }
+            SettingRow("Allow Bypass Permissions Mode") {
+                Toggle("Allow Bypass Permissions Mode", isOn: Bindable(appState).claudeAllowBypassPermissions)
+                    .onChange(of: appState.claudeAllowBypassPermissions) { _, v in
+                        appState.persistSetting(v, for: "claudeAllowBypassPermissions")
+                    }
+            }
             SettingRow("Show Message Timestamps") {
                 Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
                     .onChange(of: appState.claudeShowMessageTimestamps) { _, v in
@@ -967,6 +973,7 @@ enum SettingsIndex {
     static let claudeCode = SettingsIndexEntry(
         title: "Claude Code",
         labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode",
+                 "Allow Bypass Permissions Mode",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
                  "Use Only My Spinner Verbs"])
 

@@ -42,6 +42,7 @@ extension AppState {
             guard let settings = try? await service.settings() else { return }
             guard let self, generation == self.claudeSessionGeneration else { return }
             let effective = settings["effective"]
+            if let effort = settings["applied"]?["effort"]?.stringValue { self.claudeEffortLevel = effort }
             self.claudeTimeFormat = ClaudeTimeFormat(setting: effective?["timeFormat"]?.stringValue)
             self.claudeTimeZone = effective?["timeZone"]?.stringValue.flatMap(TimeZone.init(identifier:)) ?? .current
         }

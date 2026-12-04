@@ -180,9 +180,9 @@ struct ClaudePanel: View {
 
     private var modelMenu: some View {
         ClaudePickerButton(
-            label: appState.claudeModel.name,
+            label: modelPillLabel,
             header: "Model",
-            options: ClaudeModelOption.all.map {
+            options: appState.claudeModels.map {
                 ClaudePickerOption(id: $0.id, title: $0.name, detail: $0.detail, icon: $0.icon)
             },
             selection: appState.claudeModel.id,
@@ -190,8 +190,18 @@ struct ClaudePanel: View {
             help: "Model for this session",
             openRequest: modelMenuRequest
         ) { id in
-            appState.setClaudeModel(.option(id: id))
+            appState.setClaudeModel(appState.claudeModels.first { $0.id == id } ?? .option(id: id))
         }
+    }
+
+    /// "Opus 5.5 · High", "· Fast" when fast mode is on.
+    private var modelPillLabel: String {
+        var label = appState.claudeModel.name
+        if !appState.claudeEffortLevels.isEmpty, let level = appState.claudeEffortLevel {
+            label += " · " + ClaudeCommandMenu.effortName(level)
+        }
+        if appState.claudeSessionInfo?.fastModeState == "on" { label += " · Fast" }
+        return label
     }
 
     private var permissionModeMenu: some View {
@@ -201,7 +211,9 @@ struct ClaudePanel: View {
             icon: current.icon,
             labelTint: current.isDangerous ? .orange : .secondary,
             header: "Permissions",
-            options: ClaudePermissionMode.allCases.map {
+            options: (appState.claudeAvailablePermissionModes.contains(current)
+                      ? appState.claudeAvailablePermissionModes
+                      : [current] + appState.claudeAvailablePermissionModes).map {
                 ClaudePickerOption(
                     id: $0, title: $0.title, detail: $0.detail, icon: $0.icon,
                     tint: $0.isDangerous ? .orange : .accentColor

@@ -418,6 +418,12 @@ final class AppState {
     /// to the built-in ones, or replacing them.
     var claudeSpinnerVerbsReplace: Bool = false
     var claudeSpinnerVerbs: [String] = []
+    /// The CLI's models (`initialize`); the built-in three until it answers.
+    var claudeModels: [ClaudeModelOption] = ClaudeModelOption.all
+    /// The session's effort level ("low"…"max"), as the CLI applied it.
+    var claudeEffortLevel: String?
+    /// Offer Bypass permissions (VS Code's `allowDangerouslySkipPermissions`).
+    var claudeAllowBypassPermissions: Bool = false
     /// The signed-in account, from `initialize` (Account & usage).
     var claudeAccountInfo = ClaudeAccountInfo(json: nil)
     /// Status, Account & usage or Context usage, when open.
@@ -1333,6 +1339,7 @@ final class AppState {
         async let caof = settingsService.value(for: "claudeAttachOpenFile", default: true)
         async let cipm = settingsService.value(for: "claudeInitialPermissionMode", default: ClaudePermissionMode.normal.rawValue)
         async let csmt = settingsService.value(for: "claudeShowMessageTimestamps", default: true)
+        async let cabp = settingsService.value(for: "claudeAllowBypassPermissions", default: false)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1366,6 +1373,7 @@ final class AppState {
         claudeAttachOpenFile = await caof
         claudeInitialPermissionMode = ClaudePermissionMode(rawValue: await cipm) ?? .normal
         claudeShowMessageTimestamps = await csmt
+        claudeAllowBypassPermissions = await cabp
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

@@ -201,4 +201,23 @@ struct ClaudePanelFlowTests {
         let usage = try await state.claudeAgentService.usage()
         #expect(usage.session != nil)
     }
+
+    /// Effort goes to the CLI with apply_flag_settings, as in the extension.
+    @Test func effortReachesTheCLI() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(60))
+        while (try? await state.claudeAgentService.status()) == nil, clock.now < deadline {
+            try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300)))
+        }
+        try await state.claudeAgentService.applyFlagSettings(["effortLevel": "low"])
+        let settings = try await state.claudeAgentService.settings()
+        #expect(settings["applied"]?["effort"]?.stringValue == "low")
+    }
 }

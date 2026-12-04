@@ -186,12 +186,57 @@ extension AppState {
         }
     }
 
-    /// Cycles permission modes, like Shift+Tab in the CLI. Bypass is never
-    /// reached by cycling — it has to be picked deliberately.
+    /// Shift+Tab: the next of the modes on offer, as in the extension.
     func cycleClaudePermissionMode() {
-        let cycle = ClaudePermissionMode.allCases.filter { !$0.isDangerous }
+        let cycle = claudeAvailablePermissionModes
         let index = cycle.firstIndex(of: claudePermissionMode) ?? -1
         setClaudePermissionMode(cycle[(index + 1) % cycle.count])
+    }
+
+    /// The modes the picker and Shift+Tab offer right now.
+    var claudeAvailablePermissionModes: [ClaudePermissionMode] {
+        ClaudePermissionMode.available(
+            current: claudePermissionMode,
+            autoAvailable: claudeCurrentModel?.supportsAutoMode,
+            bypassAllowed: claudeAllowBypassPermissions
+        )
+    }
+
+    /// The selected model as the CLI describes it, once it has.
+    var claudeCurrentModel: ClaudeModelOption? {
+        claudeModels.first { $0.id == claudeModel.id }
+    }
+
+    /// The effort levels the current model takes; empty when it takes none.
+    var claudeEffortLevels: [String] { claudeCurrentModel?.effortLevels ?? [] }
+
+    /// Sets how hard the model tries (`apply_flag_settings`); rolls back if
+    /// the CLI refuses.
+    func setClaudeEffort(_ level: String) {
+        guard level != claudeEffortLevel else { return }
+        let previous = claudeEffortLevel
+        claudeEffortLevel = level
+        let service = claudeAgentService
+        let generation = claudeSessionGeneration
+        Task { [weak self] in
+            do {
+                try await service.applyFlagSettings(["effortLevel": level])
+            } catch ClaudeAgentError.notRunning {
+                // Applied when the session starts.
+            } catch {
+                guard let self, generation == self.claudeSessionGeneration else { return }
+                self.claudeEffortLevel = previous
+                self.appendClaudeNotice("Couldn't set effort: \(Self.claudeRequestFailureText(error))", level: .error)
+            }
+        }
+    }
+
+    /// The command menu's Effort entry: the next level.
+    func cycleClaudeEffort() {
+        let levels = claudeEffortLevels
+        guard !levels.isEmpty else { return }
+        let index = claudeEffortLevel.flatMap { levels.firstIndex(of: $0) } ?? -1
+        setClaudeEffort(levels[(index + 1) % levels.count])
     }
 
     /// Turns extended thinking off or back on for this session.
@@ -810,6 +855,8 @@ extension AppState {
             guard requestId == "initialize" else { return }
             claudeSlashCommands = ClaudeStreamDecoder.slashCommands(fromInitializePayload: payload)
             claudeAccountInfo = ClaudeAccountInfo(json: payload["account"])
+            let models = ClaudeModelOption.list(fromInitialize: payload)
+            if !models.isEmpty { claudeModels = models }
             if let kind = payload["feedback_mode"]?["kind"]?.stringValue {
                 claudeFeedbackMode = ClaudeFeedbackMode(rawValue: kind) ?? .post
             }

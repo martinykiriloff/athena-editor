@@ -28,7 +28,7 @@ enum ClaudeMenuSection: Int, CaseIterable, Sendable, Comparable {
 enum ClaudeMenuAction: Hashable, Sendable {
     case attachFile, mentionFile, rewind, exportConversation, bookmarks
     case clearConversation, newConversation, resumeConversation
-    case switchModel, accountUsage, thinking
+    case switchModel, accountUsage, thinking, effort, fastMode
     case status, instructions, openInTerminal
     case generalConfig, focusView
     case helpDocs
@@ -54,7 +54,21 @@ struct ClaudeMenuItem: Identifiable, Sendable, Equatable {
 enum ClaudeCommandMenu {
 
     /// Everything the menu offers right now.
-    static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand]) -> [ClaudeMenuItem] {
+    /// The extension's effort names.
+    static func effortName(_ level: String?) -> String {
+        switch level {
+        case "low": return "Low"
+        case "medium": return "Medium"
+        case "high": return "High"
+        case "xhigh": return "Extra high"
+        case "max": return "Max"
+        default: return "Auto"
+        }
+    }
+
+    static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand],
+                      effortLevel: String? = nil, effortAvailable: Bool = false,
+                      fastModeAvailable: Bool = false) -> [ClaudeMenuItem] {
         func action(_ section: ClaudeMenuSection, _ label: String, _ detail: String, _ action: ClaudeMenuAction,
                     isOn: Bool? = nil) -> ClaudeMenuItem {
             ClaudeMenuItem(id: "action:\(label)", section: section, label: label, detail: detail,
@@ -85,6 +99,15 @@ enum ClaudeCommandMenu {
 
             action(.support, "View help docs", "Open help documentation", .helpDocs),
         ]
+        if effortAvailable {
+            // Picking it moves to the next level; the menu stays open.
+            items.append(ClaudeMenuItem(id: "action:Effort", section: .model,
+                                        label: "Effort (\(effortName(effortLevel)))",
+                                        detail: "Set how hard the model tries", kind: .action(.effort), isOn: nil))
+        }
+        if fastModeAvailable {
+            items.append(action(.model, "Toggle fast mode", "Toggle fast mode for faster responses (Opus only)", .fastMode))
+        }
         // The CLI's own commands, except those the panel answers itself.
         let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind"]
         items += cliCommands.filter { !local.contains($0.name) }.map { command in

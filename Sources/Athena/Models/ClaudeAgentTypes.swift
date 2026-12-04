@@ -129,10 +129,12 @@ enum JSONValue: Sendable, Equatable, Codable {
 /// renamed because `default` is a Swift keyword. Declared in the order the
 /// VS Code extension lists them in its mode picker.
 enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable {
-    case auto
+    // The extension's order.
+    case dontAsk
     case normal
-    case plan
     case acceptEdits
+    case plan
+    case auto
     case bypassPermissions
 
     var id: String { rawValue }
@@ -141,6 +143,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
     /// `set_permission_mode` control request.
     var cliValue: String {
         switch self {
+        case .dontAsk:           return "dontAsk"
         case .auto:              return "auto"
         case .normal:            return "default"
         case .acceptEdits:       return "acceptEdits"
@@ -152,6 +155,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
     /// Maps a mode the CLI reports (`init`, `setMode` suggestions) back.
     init?(cliValue: String) {
         switch cliValue {
+        case "dontAsk":                self = .dontAsk
         case "auto":                   self = .auto
         case "default", "manual":      self = .normal
         case "acceptEdits":            self = .acceptEdits
@@ -163,6 +167,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
 
     var title: String {
         switch self {
+        case .dontAsk:           return "Don't ask"
         case .auto:              return "Auto"
         case .normal:            return "Manual"
         case .acceptEdits:       return "Edit automatically"
@@ -173,6 +178,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
 
     var shortTitle: String {
         switch self {
+        case .dontAsk:           return "Don't ask"
         case .auto:              return "Auto"
         case .normal:            return "Manual"
         case .acceptEdits:       return "Auto-edit"
@@ -183,6 +189,7 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
 
     var icon: String {
         switch self {
+        case .dontAsk:           return "hand.raised.slash"
         case .auto:              return "wand.and.sparkles"
         case .normal:            return "hand.raised"
         case .acceptEdits:       return "square.and.pencil"
@@ -191,15 +198,27 @@ enum ClaudePermissionMode: String, CaseIterable, Sendable, Identifiable, Codable
         }
     }
 
-    /// One-line explanation shown under the title in the mode picker.
+    /// The extension's description, shown under the title in the picker.
     var detail: String {
         switch self {
-        case .auto:              return "A classifier approves safe actions for you"
-        case .normal:            return "Ask before edits and most commands"
-        case .acceptEdits:       return "Apply file edits without asking"
-        case .plan:              return "Research and plan — no changes"
-        case .bypassPermissions: return "Run everything without asking"
+        case .dontAsk:           return "Claude will deny actions that need approval instead of asking"
+        case .normal:            return "Claude will ask for approval before making each edit"
+        case .acceptEdits:       return "Claude will edit your selected text or the whole file"
+        case .plan:              return "Claude will explore the code and present a plan before editing"
+        case .auto:              return "Claude will approve actions that pass a safety check and pause for anything risky"
+        case .bypassPermissions: return "Claude will not ask for approval before running potentially dangerous commands"
         }
+    }
+
+    /// The modes offered, in order — the extension's rule: Manual, Edit
+    /// automatically and Plan always; Don't ask (first) only while it's the
+    /// current mode; Auto when available; Bypass only when allowed.
+    static func available(current: ClaudePermissionMode, autoAvailable: Bool?, bypassAllowed: Bool) -> [ClaudePermissionMode] {
+        var modes: [ClaudePermissionMode] = [.normal, .acceptEdits, .plan]
+        if current == .dontAsk { modes.insert(.dontAsk, at: 0) }
+        if autoAvailable == true || (autoAvailable == nil && current == .auto) { modes.append(.auto) }
+        if bypassAllowed { modes.append(.bypassPermissions) }
+        return modes
     }
 
     /// `bypassPermissions` disables every guardrail — the panel warns on it.
@@ -213,6 +232,32 @@ struct ClaudeModelOption: Identifiable, Sendable, Equatable, Codable {
     let name: String
     /// Value passed to `--model` / `set_model`; `nil` keeps the CLI default.
     let alias: String?
+    /// From the CLI's model list (`initialize` → `models`); nil for the
+    /// built-in fallbacks and for settings saved before it was read.
+    var summary: String? = nil
+    var effortLevels: [String]? = nil
+    var supportsFastMode: Bool? = nil
+    var supportsAutoMode: Bool? = nil
+
+    /// The CLI's models, its "default" as Athena's Default.
+    static func list(fromInitialize payload: JSONValue) -> [ClaudeModelOption] {
+        (payload["models"]?.arrayValue ?? []).compactMap { model in
+            guard let value = model["value"]?.stringValue else { return nil }
+            let isDefault = value == "default"
+            var option = ClaudeModelOption(
+                id: isDefault ? "auto" : value,
+                name: model["displayName"]?.stringValue ?? value,
+                alias: isDefault ? nil : value
+            )
+            option.summary = model["description"]?.stringValue
+            option.effortLevels = model["supportsEffort"]?.boolValue == true
+                ? (model["supportedEffortLevels"]?.arrayValue ?? []).compactMap(\.stringValue)
+                : nil
+            option.supportsFastMode = model["supportsFastMode"]?.boolValue ?? false
+            option.supportsAutoMode = model["supportsAutoMode"]?.boolValue ?? false
+            return option
+        }
+    }
 
     static let auto    = ClaudeModelOption(id: "auto",   name: "Default", alias: nil)
     static let opus    = ClaudeModelOption(id: "opus",   name: "Opus",    alias: "opus")
@@ -223,6 +268,7 @@ struct ClaudeModelOption: Identifiable, Sendable, Equatable, Codable {
 
     /// One-line explanation shown under the name in the model picker.
     var detail: String {
+        if let summary { return summary }
         switch id {
         case "opus":   return "Most capable — complex, multi-step work"
         case "sonnet": return "Balanced speed and capability"
@@ -595,6 +641,8 @@ struct ClaudeSessionInfo: Sendable, Equatable {
     /// Where the CLI's credentials came from: `"none"` for a claude.ai
     /// subscription login, otherwise an API key source (env var, helper…).
     var apiKeySource: String = ""
+    /// "on" / "off" (`fast_mode_state`).
+    var fastModeState: String = "off"
     /// Telemetry is off for this session: no response ratings.
     var analyticsDisabled: Bool = false
     /// Product feedback is off for this session: no ratings, no feedback form.

@@ -140,18 +140,24 @@ struct ClaudeComposerTests {
         #expect(!state.claudeFinishedWhileHidden)
     }
     /// Shift+Tab walks the safe modes and comes back round; it never lands on Bypass.
-    @Test func cyclingSkipsBypass() async throws {
+    /// Shift+Tab walks the modes on offer and comes back round: Manual →
+    /// Edit automatically → Plan; Bypass only when it's allowed.
+    @Test func cyclingFollowsTheOfferedModes() async throws {
         let (state, _) = try await makeState()
         state.claudePermissionMode = .normal
+        state.claudeAllowBypassPermissions = false
         var seen: [ClaudePermissionMode] = []
         for _ in ClaudePermissionMode.allCases {
             await state.perform(.claudeCycleMode)
             seen.append(state.claudePermissionMode)
             if state.claudePermissionMode == .normal { break }
         }
-        #expect(seen.first == .plan)
-        #expect(seen.last == .normal, "the cycle returns to where it started: \(seen)")
-        #expect(!seen.contains(.bypassPermissions))
+        #expect(seen == [.acceptEdits, .plan, .normal], "got \(seen)")
+
+        state.claudeAllowBypassPermissions = true
+        state.claudePermissionMode = .plan
+        await state.perform(.claudeCycleMode)
+        #expect(state.claudePermissionMode == .bypassPermissions)
     }
 
     // MARK: Paste

@@ -375,6 +375,7 @@ struct ClaudeStreamDecoder: Sendable {
         info.permissionMode = message["permissionMode"]?.stringValue ?? "default"
         info.version        = message["claude_code_version"]?.stringValue ?? ""
         info.apiKeySource   = message["apiKeySource"]?.stringValue ?? ""
+        info.fastModeState = message["fast_mode_state"]?.stringValue ?? "off"
         info.analyticsDisabled = message["analytics_disabled"]?.boolValue ?? false
         info.productFeedbackDisabled = message["product_feedback_disabled"]?.boolValue ?? false
         info.tools          = (message["tools"]?.arrayValue ?? []).compactMap(\.stringValue)
