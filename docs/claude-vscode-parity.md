@@ -28,7 +28,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Focus view: activity folds, live indicator names the running tool (⌃⌥F, setting) | ✅ (subagent agent rows inside folds not yet) | — |
 | Spinner verbs while working; custom verbs (setting) | ✅ | `status` |
 | Scroll to bottom on send (setting) | ✅ | — |
-| Thinking blocks, collapsible, token count | 🟡 | — |
+| Thinking blocks, collapsible, token count | ✅ ("Thinking... · 1.2k tokens" from `thinking_tokens`, then "Thought for Ns"; Focus view's fold says the same) | `thinking_tokens` |
 | Compaction: "Compacted chat · auto · Nk tokens freed" with its summary; compact now from the usage ring | ✅ | `compact_boundary`, `/compact` |
 | Error notices with "Copy error" | ✅ | — |
 

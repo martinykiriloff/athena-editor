@@ -104,6 +104,8 @@ struct ClaudeFold: Sendable, Equatable {
     let errorCount: Int
     let thinkingOnly: Bool
     let thinkingStreaming: Bool
+    /// How long the folded thinking took, when known.
+    var thinkingMillis: Int? = nil
     /// Still happening: the turn is running and nothing follows this fold.
     let isLive: Bool
     /// The tool running now, when live: its CLI name and its label.
@@ -119,7 +121,10 @@ struct ClaudeFold: Sendable, Equatable {
             let calls = "\(toolCallCount) \(toolCallCount == 1 ? "tool call" : "tool calls")"
             return errorCount > 0 ? "\(calls) · \(errorCount) failed" : calls
         }
-        if thinkingOnly { return thinkingStreaming ? "Thinking…" : "Thinking" }
+        if thinkingOnly {
+            if thinkingStreaming { return "Thinking…" }
+            return thinkingMillis.map { "Thought for \(max(1, Int((Double($0) / 1000).rounded())))s" } ?? "Thinking"
+        }
         let steps = max(itemIds.count, 1)
         return "\(steps) \(steps == 1 ? "hidden step" : "hidden steps")"
     }
@@ -226,6 +231,8 @@ enum ClaudeFocusLayout {
             errorCount: calls.filter { $0.status == .failed || $0.status == .denied }.count,
             thinkingOnly: calls.isEmpty && thinking.count == run.count,
             thinkingStreaming: streamingThinking,
+            thinkingMillis: thinking.contains { $0.thinkingMillis != nil }
+                ? thinking.reduce(0) { $0 + ($1.thinkingMillis ?? 0) } : nil,
             isLive: isLive,
             runningToolName: isLive ? running?.name : nil,
             runningToolLabel: isLive ? running?.displayName : nil,

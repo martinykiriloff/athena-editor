@@ -175,3 +175,39 @@ struct ClaudeTimelineExtrasTests {
         #expect(state.claudeScrollTarget == "b")
     }
 }
+
+@Suite("Claude thinking header")
+@MainActor
+struct ClaudeThinkingHeaderTests {
+
+    @Test func liveEstimateThenDuration() {
+        #expect(ClaudeThinkingRow.label(isStreaming: true, millis: nil, estimate: nil) == "Thinking...")
+        #expect(ClaudeThinkingRow.label(isStreaming: true, millis: nil, estimate: 640) == "Thinking... · 640 tokens")
+        #expect(ClaudeThinkingRow.label(isStreaming: true, millis: nil, estimate: 1234) == "Thinking... · 1.2k tokens")
+        #expect(ClaudeThinkingRow.label(isStreaming: false, millis: 4400, estimate: 900) == "Thought for 4s")
+        #expect(ClaudeThinkingRow.label(isStreaming: false, millis: nil, estimate: nil) == "Thinking")
+    }
+
+    /// `thinking_tokens` as claude 2.1.337 sends it with thinking on.
+    @Test func estimateFromTheCLIAndDurationWhenTheBlockEnds() {
+        var decoder = ClaudeStreamDecoder()
+        #expect(decoder.decode(line: #"{"type":"system","subtype":"thinking_tokens","estimated_tokens":312,"estimated_tokens_delta":5,"session_id":"s"}"#)
+                == [.thinkingTokens(312)])
+
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.apply(.thinkingUpdated(blockId: "b1", text: "Considering…", parentToolUseId: nil))
+        state.apply(.thinkingTokens(312))
+        #expect(state.claudeThinkingTokenEstimate == 312)
+        state.apply(.blockFinished(blockId: "b1"))
+        #expect(state.claudeThinkingTokenEstimate == nil)
+        #expect(state.claudeTimeline.last?.thinkingMillis != nil)
+    }
+
+    @Test func foldSaysHowLongItThought() {
+        let fold = ClaudeFold(key: "k", itemIds: ["t"], toolCallCount: 0, errorCount: 0, thinkingOnly: true,
+                              thinkingStreaming: false, thinkingMillis: 300, isLive: false,
+                              runningToolName: nil, runningToolLabel: nil, permissionPending: false)
+        #expect(fold.summary == "Thought for 1s")
+    }
+}

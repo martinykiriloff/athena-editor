@@ -536,6 +536,10 @@ final class AppState {
         get { claudeTarget.claudeCLIStatus }
         set { claudeTarget.claudeCLIStatus = newValue }
     }
+    var claudeThinkingTokenEstimate: Int? {
+        get { claudeTarget.claudeThinkingTokenEstimate }
+        set { claudeTarget.claudeThinkingTokenEstimate = newValue }
+    }
     var claudePromptSuggestion: String? {
         get { claudeTarget.claudePromptSuggestion }
         set { claudeTarget.claudePromptSuggestion = newValue }

@@ -387,7 +387,7 @@ struct ClaudePanel: View {
             ClaudeReplyRow(item: item, text: text, isStreaming: isStreaming)
 
         case .thinking(let text, let isStreaming):
-            ClaudeThinkingRow(text: text, isStreaming: isStreaming)
+            ClaudeThinkingRow(text: text, isStreaming: isStreaming, thinkingMillis: item.thinkingMillis)
 
         case .tool(let call):
             ClaudeToolRow(call: call) { path in

@@ -49,6 +49,8 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     /// The prompt the CLI predicts the user will send next
     /// (`--prompt-suggestions`), offered after a turn ends.
     case promptSuggestion(String)
+    /// The CLI's running estimate of the current thinking block's tokens.
+    case thinkingTokens(Int)
 }
 
 // MARK: - ClaudeStreamDecoder
@@ -118,6 +120,10 @@ struct ClaudeStreamDecoder: Sendable {
             let metadata = message["compact_metadata"] ?? message["compactMetadata"]
             return [.compacted(trigger: metadata?["trigger"]?.stringValue ?? "auto",
                                preTokens: metadata?["pre_tokens"]?.intValue ?? metadata?["preTokens"]?.intValue ?? 0)]
+
+        case "thinking_tokens":
+            guard let estimate = message["estimated_tokens"]?.intValue else { return [] }
+            return [.thinkingTokens(estimate)]
 
         case "task_started", "task_progress", "task_notification", "background_tasks_changed":
             return [.taskFrame(subtype: message["subtype"]?.stringValue ?? "", frame: message)]

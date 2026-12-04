@@ -565,6 +565,7 @@ struct ClaudeThinkingRow: View {
 
     let text: String
     let isStreaming: Bool
+    var thinkingMillis: Int? = nil
 
     @State private var isExpanded = false
 
@@ -579,7 +580,8 @@ struct ClaudeThinkingRow: View {
                 HStack(spacing: appState.sf(5)) {
                     Image(systemName: "brain")
                         .font(.system(size: appState.sf(9.5)))
-                    Text(isStreaming ? "Thinking…" : "Thought process")
+                    Text(Self.label(isStreaming: isStreaming, millis: thinkingMillis,
+                                    estimate: appState.claudeThinkingTokenEstimate))
                         .font(.system(size: appState.sf(10), weight: .medium))
                     if hasText && !isStreaming {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -608,6 +610,17 @@ struct ClaudeThinkingRow: View {
         }
         .padding(.horizontal, appState.sf(12))
         .padding(.vertical, appState.sf(3))
+    }
+
+    /// The extension's header: "Thinking... · 1.2k tokens" while it writes,
+    /// then "Thought for 4s" (or "Thinking" when the length isn't known).
+    static func label(isStreaming: Bool, millis: Int?, estimate: Int?) -> String {
+        if isStreaming {
+            guard let estimate, estimate > 0 else { return "Thinking..." }
+            let count = estimate < 1000 ? "\(estimate)" : String(format: "%.1fk", Double(estimate) / 1000)
+            return "Thinking... · \(count) tokens"
+        }
+        return millis.map { "Thought for \(Int((Double($0) / 1000).rounded()))s" } ?? "Thinking"
     }
 }
 

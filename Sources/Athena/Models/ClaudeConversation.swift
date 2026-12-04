@@ -116,6 +116,8 @@ final class ClaudeConversation: Identifiable {
     /// The CLI's guess at the next prompt; shown in an empty composer while
     /// Claude is idle, Tab takes it. Cleared on send and restart.
     var claudePromptSuggestion: String?
+    /// The thinking block being written: the CLI's token estimate so far.
+    var claudeThinkingTokenEstimate: Int?
     var claudeMCPServers: [ClaudeMCPServer] = []
 
     /// The tab's name: the user's, else the first prompt, else "New conversation".

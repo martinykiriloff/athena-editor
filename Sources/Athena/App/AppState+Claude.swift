@@ -1022,6 +1022,9 @@ extension AppState {
         case .promptSuggestion(let text):
             claudePromptSuggestion = text
 
+        case .thinkingTokens(let estimate):
+            claudeThinkingTokenEstimate = estimate
+
         case .compactSummary(let text):
             if let index = claudeTimeline.lastIndex(where: { if case .compaction = $0.kind { return true }; return false }),
                case .compaction(let trigger, let freed, _) = claudeTimeline[index].kind {
@@ -1050,7 +1053,12 @@ extension AppState {
                   let index = claudeTimeline.firstIndex(where: { $0.id == itemId }) else { return }
             switch claudeTimeline[index].kind {
             case .assistant(let text, _): claudeTimeline[index].kind = .assistant(text: text, isStreaming: false)
-            case .thinking(let text, _):  claudeTimeline[index].kind = .thinking(text: text, isStreaming: false)
+            case .thinking(let text, let wasStreaming):
+                claudeTimeline[index].kind = .thinking(text: text, isStreaming: false)
+                if wasStreaming, let started = claudeTimeline[index].timestamp {
+                    claudeTimeline[index].thinkingMillis = Int(Date().timeIntervalSince(started) * 1000)
+                }
+                claudeThinkingTokenEstimate = nil
             default: break
             }
 

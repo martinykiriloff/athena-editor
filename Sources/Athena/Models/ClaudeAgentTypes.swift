@@ -873,6 +873,8 @@ struct ClaudeTimelineItem: Identifiable, Sendable, Equatable {
     var forkPointUuid: String?
     /// When the message was sent or written, for message timestamps.
     var timestamp: Date?
+    /// A finished thinking block's length, for "Thought for 4s".
+    var thinkingMillis: Int?
 
     var isFromSubagent: Bool { parentToolUseId != nil }
 
