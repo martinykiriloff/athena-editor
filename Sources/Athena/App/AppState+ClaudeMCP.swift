@@ -16,10 +16,11 @@ extension AppState {
 
     func refreshClaudeMCPServers() {
         let service = claudeAgentService
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 let servers = try await service.mcpServers()
-                self?.claudeMCPServers = servers
+                conversation.claudeMCPServers = servers
                 self?.claudeMCPError = nil
             } catch {
                 self?.claudeMCPError = "Failed to load MCP servers: \(Self.claudeRequestFailureText(error))"

@@ -18,7 +18,6 @@ final class AppState {
     let localHistoryService = LocalHistoryService()
     /// Presentation + selection state of `LocalHistoryView`.
     var localHistory = LocalHistoryState()
-    let claudeAgentService: ClaudeAgentService
     let claudeSessionStore: ClaudeSessionStore
     let searchService: SearchService
     let settingsService: SettingsService
@@ -299,79 +298,192 @@ final class AppState {
     // MARK: - Claude agent sidebar
 
     var activeClaudeAccount: ClaudeAccount = .personal
-    /// The conversation as rendered: user turns, assistant prose, thinking,
-    /// tool calls, permission prompts and turn summaries, in arrival order.
-    var claudeTimeline: [ClaudeTimelineItem] = []
-    /// True while the agent is mid-turn (thinking, calling tools, or writing).
-    var claudeIsStreaming: Bool = false
-    /// The CLI's current activity ("requesting", "compacting"…), shown while
-    /// the agent works and no text has arrived yet.
-    var claudeStatus: String = ""
-    /// Metadata from the session's `system`/`init` frame.
-    var claudeSessionInfo: ClaudeSessionInfo?
-    /// The live command catalogue from the CLI's `initialize` handshake —
-    /// this machine's real skills, plugins and project commands.
-    var claudeSlashCommands: [ClaudeSlashCommand] = []
-    /// Permission prompts waiting on the user, oldest first.
-    var claudePendingPermissions: [ClaudePermissionRequest] = []
-    /// Turns typed while the agent was busy; flushed when it goes idle.
-    var claudeQueuedMessages: [String] = []
-    var claudeModel: ClaudeModelOption = .auto
-    var claudePermissionMode: ClaudePermissionMode = .normal
-    /// Accumulated spend and token usage for this session.
-    var claudeSessionCostUSD: Double = 0
-    var claudeSessionTokens: Int = 0
-    /// Files staged via the paperclip button or drag-and-drop, attached to
-    /// the next outgoing message then cleared.
-    var claudePendingAttachments: [ClaudeAttachment] = []
-    /// Workspace files (and editor selections) attached to the next message,
-    /// sent as `@path` mentions the agent resolves itself.
-    var claudePendingContexts: [ClaudeContextRef] = []
+
+    // MARK: Conversations (tabs)
+
+    /// Open conversations, one CLI process each, in tab order.
+    var claudeConversations: [ClaudeConversation]
+    /// The conversation on screen.
+    var activeClaudeConversationId: UUID?
+    /// While set, the `claude…` properties below read and write this
+    /// conversation instead of the one on screen — how a background tab's
+    /// events and late task results land in their own conversation.
+    @ObservationIgnored var claudeConversationOverride: ClaudeConversation?
+
+    var claudeActiveConversation: ClaudeConversation {
+        claudeConversations.first { $0.id == activeClaudeConversationId } ?? claudeConversations[0]
+    }
+    /// The conversation the `claude…` properties refer to right now.
+    var claudeTarget: ClaudeConversation { claudeConversationOverride ?? claudeActiveConversation }
+
+    /// Runs `body` with the `claude…` properties pointing at `conversation`.
+    @discardableResult
+    func withClaudeConversation<T>(_ conversation: ClaudeConversation, _ body: () throws -> T) rethrows -> T {
+        let previous = claudeConversationOverride
+        claudeConversationOverride = conversation
+        defer { claudeConversationOverride = previous }
+        return try body()
+    }
+
+    // MARK: Per-conversation state (the conversation in `claudeTarget`)
+
+    var claudeAgentService: ClaudeAgentService { claudeTarget.service }
+    var claudeTimeline: [ClaudeTimelineItem] {
+        get { claudeTarget.claudeTimeline }
+        set { claudeTarget.claudeTimeline = newValue }
+    }
+    var claudeIsStreaming: Bool {
+        get { claudeTarget.claudeIsStreaming }
+        set { claudeTarget.claudeIsStreaming = newValue }
+    }
+    var claudeStatus: String {
+        get { claudeTarget.claudeStatus }
+        set { claudeTarget.claudeStatus = newValue }
+    }
+    var claudeSessionInfo: ClaudeSessionInfo? {
+        get { claudeTarget.claudeSessionInfo }
+        set { claudeTarget.claudeSessionInfo = newValue }
+    }
+    var claudeSlashCommands: [ClaudeSlashCommand] {
+        get { claudeTarget.claudeSlashCommands }
+        set { claudeTarget.claudeSlashCommands = newValue }
+    }
+    var claudePendingPermissions: [ClaudePermissionRequest] {
+        get { claudeTarget.claudePendingPermissions }
+        set { claudeTarget.claudePendingPermissions = newValue }
+    }
+    var claudeQueuedMessages: [String] {
+        get { claudeTarget.claudeQueuedMessages }
+        set { claudeTarget.claudeQueuedMessages = newValue }
+    }
+    var claudeModel: ClaudeModelOption {
+        get { claudeTarget.claudeModel }
+        set { claudeTarget.claudeModel = newValue }
+    }
+    var claudePermissionMode: ClaudePermissionMode {
+        get { claudeTarget.claudePermissionMode }
+        set { claudeTarget.claudePermissionMode = newValue }
+    }
+    var claudeSessionCostUSD: Double {
+        get { claudeTarget.claudeSessionCostUSD }
+        set { claudeTarget.claudeSessionCostUSD = newValue }
+    }
+    var claudeSessionTokens: Int {
+        get { claudeTarget.claudeSessionTokens }
+        set { claudeTarget.claudeSessionTokens = newValue }
+    }
+    var claudePendingAttachments: [ClaudeAttachment] {
+        get { claudeTarget.claudePendingAttachments }
+        set { claudeTarget.claudePendingAttachments = newValue }
+    }
+    var claudePendingContexts: [ClaudeContextRef] {
+        get { claudeTarget.claudePendingContexts }
+        set { claudeTarget.claudePendingContexts = newValue }
+    }
+    var claudeEventTask: Task<Void, Never>? {
+        get { claudeTarget.claudeEventTask }
+        set { claudeTarget.claudeEventTask = newValue }
+    }
+    var claudeBlockIndex: [String: String] {
+        get { claudeTarget.claudeBlockIndex }
+        set { claudeTarget.claudeBlockIndex = newValue }
+    }
+    var claudeToolIndex: [String: String] {
+        get { claudeTarget.claudeToolIndex }
+        set { claudeTarget.claudeToolIndex = newValue }
+    }
+    var claudeTouchedPaths: Set<String> {
+        get { claudeTarget.claudeTouchedPaths }
+        set { claudeTarget.claudeTouchedPaths = newValue }
+    }
+    var claudeIsLoadingHistory: Bool {
+        get { claudeTarget.claudeIsLoadingHistory }
+        set { claudeTarget.claudeIsLoadingHistory = newValue }
+    }
+    var claudeSessionGeneration: Int {
+        get { claudeTarget.claudeSessionGeneration }
+        set { claudeTarget.claudeSessionGeneration = newValue }
+    }
+    var claudeContextUsage: ClaudeContextUsage? {
+        get { claudeTarget.claudeContextUsage }
+        set { claudeTarget.claudeContextUsage = newValue }
+    }
+    var claudeThinkingEnabled: Bool {
+        get { claudeTarget.claudeThinkingEnabled }
+        set { claudeTarget.claudeThinkingEnabled = newValue }
+    }
+    var claudeLastAssistantUuid: String? {
+        get { claudeTarget.claudeLastAssistantUuid }
+        set { claudeTarget.claudeLastAssistantUuid = newValue }
+    }
+    var claudeAwaitingReplay: [ClaudeAwaitingReplay] {
+        get { claudeTarget.claudeAwaitingReplay }
+        set { claudeTarget.claudeAwaitingReplay = newValue }
+    }
+    var claudeNextTurnNotes: [String] {
+        get { claudeTarget.claudeNextTurnNotes }
+        set { claudeTarget.claudeNextTurnNotes = newValue }
+    }
+    var claudeLastSessionId: String? {
+        get { claudeTarget.claudeLastSessionId }
+        set { claudeTarget.claudeLastSessionId = newValue }
+    }
+    var claudeEditReview: ClaudeEditReview? {
+        get { claudeTarget.claudeEditReview }
+        set { claudeTarget.claudeEditReview = newValue }
+    }
+    var claudeComposerDraft: String? {
+        get { claudeTarget.claudeComposerDraft }
+        set { claudeTarget.claudeComposerDraft = newValue }
+    }
+    var claudeRatings: [String: ClaudeRating] {
+        get { claudeTarget.claudeRatings }
+        set { claudeTarget.claudeRatings = newValue }
+    }
+    var claudeFeedbackMode: ClaudeFeedbackMode {
+        get { claudeTarget.claudeFeedbackMode }
+        set { claudeTarget.claudeFeedbackMode = newValue }
+    }
+    var claudeBookmarks: [ClaudeBookmark] {
+        get { claudeTarget.claudeBookmarks }
+        set { claudeTarget.claudeBookmarks = newValue }
+    }
+    var claudeExpandedFolds: Set<String> {
+        get { claudeTarget.claudeExpandedFolds }
+        set { claudeTarget.claudeExpandedFolds = newValue }
+    }
+    var claudeModels: [ClaudeModelOption] {
+        get { claudeTarget.claudeModels }
+        set { claudeTarget.claudeModels = newValue }
+    }
+    var claudeOutputStyles: [String] {
+        get { claudeTarget.claudeOutputStyles }
+        set { claudeTarget.claudeOutputStyles = newValue }
+    }
+    var claudeOutputStyle: String? {
+        get { claudeTarget.claudeOutputStyle }
+        set { claudeTarget.claudeOutputStyle = newValue }
+    }
+    var claudeEffortLevel: String? {
+        get { claudeTarget.claudeEffortLevel }
+        set { claudeTarget.claudeEffortLevel = newValue }
+    }
+    var claudeCLIStatus: String? {
+        get { claudeTarget.claudeCLIStatus }
+        set { claudeTarget.claudeCLIStatus = newValue }
+    }
+    var claudeMCPServers: [ClaudeMCPServer] {
+        get { claudeTarget.claudeMCPServers }
+        set { claudeTarget.claudeMCPServers = newValue }
+    }
     /// Set when the editor has a live selection, offered as a one-click chip.
     var claudeEditorSelection: ClaudeContextRef?
     var showClaudePanel: Bool = false
     var claudePanelWidth: CGFloat = 340
 
-    /// Consumes the agent's event stream; cancelled when the session is
-    /// replaced or the app tears down.
-    @ObservationIgnored var claudeEventTask: Task<Void, Never>?
-    /// Text block id → timeline item id, so streaming deltas update in place.
-    @ObservationIgnored var claudeBlockIndex: [String: String] = [:]
-    /// Tool use id → timeline item id, for the same reason.
-    @ObservationIgnored var claudeToolIndex: [String: String] = [:]
-    /// Paths the agent wrote during the current turn; open tabs showing them
-    /// are refreshed once the turn ends.
-    @ObservationIgnored var claudeTouchedPaths: Set<String> = []
     /// Resumable conversations for this workspace, loaded on demand by the
     /// panel's history menu.
     var claudeRecentSessions: [ClaudeStoredSession] = []
-    /// True while a reopened conversation's earlier turns are being read.
-    var claudeIsLoadingHistory: Bool = false
-    /// Bumped on every session start. A consumer task that finds the counter
-    /// moved on knows a newer session replaced it and must not touch state —
-    /// two rapid starts otherwise let the older task clear the newer one's
-    /// session info as its stream finishes.
-    @ObservationIgnored var claudeSessionGeneration: Int = 0
-    /// How full the context window is, refreshed after every turn.
-    var claudeContextUsage: ClaudeContextUsage?
-    /// Extended thinking on (model default) or off, like VS Code's switch.
-    var claudeThinkingEnabled: Bool = true
-    /// The most recent main-loop assistant message — the fork point of the
-    /// next turn sent.
-    @ObservationIgnored var claudeLastAssistantUuid: String?
-    /// Turns sent but not yet echoed back with their transcript uuid.
-    @ObservationIgnored var claudeAwaitingReplay: [ClaudeAwaitingReplay] = []
-    /// Notes prepended to the next turn — e.g. that the user changed a
-    /// proposed edit, which Claude would otherwise assume landed as written.
-    @ObservationIgnored var claudeNextTurnNotes: [String] = []
-    /// The session id of the conversation on screen. If its process exits,
-    /// the next message resumes it rather than silently starting over.
-    @ObservationIgnored var claudeLastSessionId: String?
-    /// The edit prompt being reviewed side by side over the editor, if any.
-    var claudeEditReview: ClaudeEditReview?
-    /// Text for the composer to adopt — a forked turn being re-asked. The
-    /// panel takes it and clears it.
-    var claudeComposerDraft: String?
     /// Share the editor selection with each message (VS Code's
     /// `attachSelection`), and the open file's name (`attachOpenFile`).
     var claudeAttachSelection: Bool = true
@@ -388,14 +500,8 @@ final class AppState {
     /// Claude finished a turn while the panel was hidden — the activity bar
     /// shows VS Code's orange dot until the panel is opened.
     var claudeFinishedWhileHidden: Bool = false
-    /// Thumbs given this session, by reply uuid (`message_rated`).
-    var claudeRatings: [String: ClaudeRating] = [:]
-    /// Where feedback goes, from `initialize` (`feedback_mode`).
-    var claudeFeedbackMode: ClaudeFeedbackMode = .post
     /// The feedback form, open after a "bad response" or for a report.
     var claudeFeedbackFormOpen: Bool = false
-    /// The bookmarked replies of the conversation on screen, oldest first.
-    var claudeBookmarks: [ClaudeBookmark] = []
     /// The bookmarks panel beside the conversation.
     var claudeShowBookmarks: Bool = false
     /// The export dialog's content while it is open.
@@ -410,29 +516,19 @@ final class AppState {
     /// Focus view: only your prompts and Claude's replies; activity folds
     /// (VS Code's `focusView`, ⌃⌥F).
     var claudeFocusView: Bool = false
-    /// Folds opened in Focus view, by fold key.
-    var claudeExpandedFolds: Set<String> = []
     /// Jump to the bottom when you send (VS Code's `scrollToBottomOnSend`).
     var claudeScrollToBottomOnSend: Bool = true
     /// The working indicator's words (VS Code's `spinnerVerbs`): yours added
     /// to the built-in ones, or replacing them.
     var claudeSpinnerVerbsReplace: Bool = false
     var claudeSpinnerVerbs: [String] = []
-    /// The CLI's models (`initialize`); the built-in three until it answers.
-    var claudeModels: [ClaudeModelOption] = ClaudeModelOption.all
-    /// Output styles the CLI offers, and the one in use (`initialize`).
-    var claudeOutputStyles: [String] = []
-    var claudeOutputStyle: String?
     /// The output style picker, when open.
     var claudeOutputStylePickerOpen: Bool = false
-    /// The session's effort level ("low"…"max"), as the CLI applied it.
-    var claudeEffortLevel: String?
     /// Offer Bypass permissions (VS Code's `allowDangerouslySkipPermissions`).
     var claudeAllowBypassPermissions: Bool = false
     /// The MCP servers dialog: its list, the row to show, busy rows, the
     /// server whose browser sign-in is under way, and the last error.
     var claudeMCPDialogOpen: Bool = false
-    var claudeMCPServers: [ClaudeMCPServer] = []
     var claudeMCPFocus: String?
     var claudeMCPBusy: [String: String] = [:]
     var claudeMCPAwaitingAuth: String?
@@ -457,8 +553,6 @@ final class AppState {
     var claudeRewindRequest: ClaudeRewindRequest?
     /// "Rewind to…": the list of prompts to restore from.
     var claudeRewindPickerOpen: Bool = false
-    /// The CLI's own status word ("compacting"), for the working indicator.
-    var claudeCLIStatus: String?
     /// The CLI's `timeFormat` / `timeZone` settings, for message times.
     var claudeTimeFormat: ClaudeTimeFormat = .auto
     var claudeTimeZone: TimeZone = .current
@@ -825,7 +919,7 @@ final class AppState {
     ) {
         self.fileService = fileService
         self.gitService = gitService
-        self.claudeAgentService = claudeAgentService
+        self.claudeConversations = [ClaudeConversation(service: claudeAgentService)]
         self.claudeSessionStore = claudeSessionStore
         self.searchService = searchService
         self.settingsService = settingsService

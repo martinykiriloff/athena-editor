@@ -38,32 +38,36 @@ extension AppState {
         let generation = claudeSessionGeneration
 
         claudeStatus = "Starting…"
+        // Events land in this conversation, whichever tab is on screen.
+        let conversation = claudeTarget
+        let service = conversation.service
         claudeEventTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let stream = try await self.claudeAgentService.start(config: config)
+                let stream = try await service.start(config: config)
                 if !thinkingEnabled {
-                    let service = self.claudeAgentService
                     Task { try? await service.setThinking(enabled: false) }
                 }
                 for await event in stream {
-                    // A newer session already owns the panel's state.
-                    guard generation == self.claudeSessionGeneration else { return }
-                    self.apply(event)
+                    // A newer session already owns this conversation's state.
+                    guard generation == conversation.claudeSessionGeneration else { return }
+                    self.withClaudeConversation(conversation) { self.apply(event) }
                 }
             } catch {
-                guard generation == self.claudeSessionGeneration else { return }
-                self.appendClaudeNotice(Self.claudeLaunchFailureText(error), level: .error)
+                guard generation == conversation.claudeSessionGeneration else { return }
+                self.withClaudeConversation(conversation) {
+                    self.appendClaudeNotice(Self.claudeLaunchFailureText(error), level: .error)
+                }
             }
 
             // The process exited. Clearing the task handle is what lets the
             // next message relaunch the agent instead of writing into a pipe
             // that is no longer there.
-            guard generation == self.claudeSessionGeneration else { return }
-            self.claudeEventTask = nil
-            self.claudeIsStreaming = false
-            self.claudeStatus = ""
-            self.claudeSessionInfo = nil
+            guard generation == conversation.claudeSessionGeneration else { return }
+            conversation.claudeEventTask = nil
+            conversation.claudeIsStreaming = false
+            conversation.claudeStatus = ""
+            conversation.claudeSessionInfo = nil
         }
     }
 
@@ -169,19 +173,22 @@ extension AppState {
 
         let service = claudeAgentService
         let generation = claudeSessionGeneration
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 try await service.setPermissionMode(mode)
             } catch ClaudeAgentError.notRunning {
                 // No session yet: the next launch passes the mode itself.
             } catch {
-                guard let self, generation == self.claudeSessionGeneration,
-                      self.claudePermissionMode == mode else { return }
-                self.claudePermissionMode = previous
-                self.appendClaudeNotice(
-                    "Couldn't switch to \(mode.title): \(Self.claudeRequestFailureText(error))",
-                    level: .error
-                )
+                guard let self else { return }
+                self.withClaudeConversation(conversation) {
+                    guard generation == self.claudeSessionGeneration, self.claudePermissionMode == mode else { return }
+                    self.claudePermissionMode = previous
+                    self.appendClaudeNotice(
+                        "Couldn't switch to \(mode.title): \(Self.claudeRequestFailureText(error))",
+                        level: .error
+                    )
+                }
             }
         }
     }
@@ -218,6 +225,7 @@ extension AppState {
         claudeEffortLevel = level
         let service = claudeAgentService
         let generation = claudeSessionGeneration
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 // As the extension: saved in the user's settings, then
@@ -232,9 +240,12 @@ extension AppState {
             } catch ClaudeAgentError.notRunning {
                 // Applied when the session starts.
             } catch {
-                guard let self, generation == self.claudeSessionGeneration else { return }
-                self.claudeEffortLevel = previous
-                self.appendClaudeNotice("Couldn't set effort: \(Self.claudeRequestFailureText(error))", level: .error)
+                guard let self else { return }
+                self.withClaudeConversation(conversation) {
+                    guard generation == self.claudeSessionGeneration else { return }
+                    self.claudeEffortLevel = previous
+                    self.appendClaudeNotice("Couldn't set effort: \(Self.claudeRequestFailureText(error))", level: .error)
+                }
             }
         }
     }
@@ -247,13 +258,17 @@ extension AppState {
         claudeOutputStyle = style
         let service = claudeAgentService
         let generation = claudeSessionGeneration
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 try await service.updateSettings(source: "localSettings", ["outputStyle": style])
             } catch {
-                guard let self, generation == self.claudeSessionGeneration else { return }
-                self.claudeOutputStyle = previous
-                self.appendClaudeNotice("Failed to set output style: \(Self.claudeRequestFailureText(error))", level: .error)
+                guard let self else { return }
+                self.withClaudeConversation(conversation) {
+                    guard generation == self.claudeSessionGeneration else { return }
+                    self.claudeOutputStyle = previous
+                    self.appendClaudeNotice("Failed to set output style: \(Self.claudeRequestFailureText(error))", level: .error)
+                }
             }
         }
     }
@@ -279,10 +294,11 @@ extension AppState {
     func refreshClaudeContextUsage() {
         let service = claudeAgentService
         let generation = claudeSessionGeneration
-        Task { [weak self] in
+        let conversation = claudeTarget
+        Task {
             guard let usage = try? await service.contextUsage() else { return }
-            guard let self, generation == self.claudeSessionGeneration else { return }
-            self.claudeContextUsage = usage
+            guard generation == conversation.claudeSessionGeneration else { return }
+            conversation.claudeContextUsage = usage
         }
     }
 
@@ -317,10 +333,19 @@ extension AppState {
         let account = activeClaudeAccount
         claudeIsLoadingHistory = true
 
+        let conversation = claudeTarget
         Task { [weak self] in
             let history = await store.history(sessionId: session.id, workspace: root, account: account)
-            // Another conversation took over the panel meanwhile.
-            guard let self, generation == self.claudeSessionGeneration else { return }
+            guard let self else { return }
+            self.withClaudeConversation(conversation) { self.restoreClaudeHistory(history, of: session, generation: generation) }
+        }
+    }
+
+    /// Puts a reopened conversation's earlier turns before anything that
+    /// arrived while they loaded.
+    private func restoreClaudeHistory(_ history: ClaudeSessionStore.History, of session: ClaudeStoredSession, generation: Int) {
+            // Another conversation took over meanwhile.
+            guard generation == claudeSessionGeneration else { return }
             self.claudeIsLoadingHistory = false
 
             var restored: [ClaudeTimelineItem] = []
@@ -348,7 +373,6 @@ extension AppState {
             // Anything that arrived while loading (a message sent right
             // away, a launch error) stays after the restored history.
             self.claudeTimeline = restored + self.claudeTimeline
-        }
     }
 
     // MARK: - Sending
@@ -633,25 +657,32 @@ extension AppState {
     @discardableResult
     func rewindClaudeCode(toBefore itemId: String) async -> Bool {
         guard let uuid = claudeUserRow(itemId)?.item.messageUuid else { return false }
+        // Notices go to this conversation even if another tab is shown by then.
+        let conversation = claudeTarget
         let service = claudeAgentService
+        func note(_ text: String, _ level: ClaudeNoticeLevel) {
+            withClaudeConversation(conversation) { appendClaudeNotice(text, level: level) }
+        }
         do {
             // The dry run names the files; the real reply doesn't.
             let preview = try await service.rewindFiles(toBefore: uuid, dryRun: true)
             guard preview.canRewind else {
-                appendClaudeNotice("Failed to rewind code: \(preview.error ?? "No file checkpoint found")", level: .error)
+                note("Failed to rewind code: \(preview.error ?? "No file checkpoint found")", .error)
                 return false
             }
             let result = try await service.rewindFiles(toBefore: uuid, dryRun: false)
             guard result.canRewind else {
-                appendClaudeNotice("Failed to rewind code: \(result.error ?? "No file checkpoint found")", level: .error)
+                note("Failed to rewind code: \(result.error ?? "No file checkpoint found")", .error)
                 return false
             }
-            claudeTouchedPaths.formUnion(preview.filesChanged)
-            reloadClaudeTouchedTabs()
-            appendClaudeNotice("Code rewind successful", level: .info)
+            withClaudeConversation(conversation) {
+                claudeTouchedPaths.formUnion(preview.filesChanged)
+                reloadClaudeTouchedTabs()
+            }
+            note("Code rewind successful", .info)
             return true
         } catch {
-            appendClaudeNotice("Failed to rewind code: \(Self.claudeRequestFailureText(error))", level: .error)
+            note("Failed to rewind code: \(Self.claudeRequestFailureText(error))", .error)
             return false
         }
     }
@@ -679,10 +710,14 @@ extension AppState {
     /// original conversation is left untouched (`--fork-session`).
     func forkClaudeConversation(from itemId: String, rewindingCode: Bool) async {
         guard let row = claudeUserRow(itemId) else { return }
+        let conversation = claudeTarget
         if rewindingCode {
             guard await rewindClaudeCode(toBefore: itemId) else { return }
         }
+        withClaudeConversation(conversation) { forkClaudeConversation(at: row) }
+    }
 
+    private func forkClaudeConversation(at row: (index: Int, item: ClaudeTimelineItem)) {
         let kept = Array(claudeTimeline[..<row.index]).filter {
             if case .permission = $0.kind { return false }
             return true
@@ -1002,6 +1037,11 @@ extension AppState {
 
     func appendClaudeNotice(_ text: String, level: ClaudeNoticeLevel) {
         appendClaudeItem(.init(id: UUID().uuidString, kind: .notice(text: text, level: level)))
+    }
+
+    /// A notice in `conversation`, whichever tab is on screen.
+    func appendClaudeNotice(_ text: String, level: ClaudeNoticeLevel, in conversation: ClaudeConversation) {
+        withClaudeConversation(conversation) { appendClaudeNotice(text, level: level) }
     }
 
     /// Creates or updates the timeline row backing one streaming text block.

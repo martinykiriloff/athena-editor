@@ -36,24 +36,27 @@ extension AppState {
     /// `/copy [N]`: copies the Nth-latest reply (1 = latest), waiting for a
     /// reply still being written. Notices match the extension's.
     func copyClaudeResponse(_ argument: String) async {
-        if claudeIsStreaming {
+        let conversation = claudeTarget
+        if conversation.claudeIsStreaming {
             appendClaudeNotice("Copying once the reply finishes", level: .info)
-            let generation = claudeSessionGeneration
+            let generation = conversation.claudeSessionGeneration
             let clock = ContinuousClock()
-            while claudeIsStreaming {
+            while conversation.claudeIsStreaming {
                 try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(100)))
-                guard generation == claudeSessionGeneration else { return }
+                guard generation == conversation.claudeSessionGeneration else { return }
             }
         }
-        let outcome = Self.claudeCopyOutcome(argument: argument, replies: claudeReplies.compactMap(claudeReplyText))
-        if let text = outcome.text {
-            NSPasteboard.general.clearContents()
-            if !NSPasteboard.general.setString(text, forType: .string) {
-                appendClaudeNotice("Could not copy to clipboard", level: .info)
-                return
+        withClaudeConversation(conversation) {
+            let outcome = Self.claudeCopyOutcome(argument: argument, replies: claudeReplies.compactMap(claudeReplyText))
+            if let text = outcome.text {
+                NSPasteboard.general.clearContents()
+                if !NSPasteboard.general.setString(text, forType: .string) {
+                    appendClaudeNotice("Could not copy to clipboard", level: .info)
+                    return
+                }
             }
+            appendClaudeNotice(outcome.notice, level: .info)
         }
-        appendClaudeNotice(outcome.notice, level: .info)
     }
 
     /// What `/copy` copies and says, given the replies newest first.
@@ -115,17 +118,18 @@ extension AppState {
         claudeFeedbackFormOpen = false
         let saveLocally = claudeFeedbackMode == .bundle
         let service = claudeAgentService
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 let result = try await service.submitFeedback(text, saveLocally: saveLocally)
                 if let path = result.bundlePath {
-                    self?.appendClaudeNotice("Report saved to \(path)", level: .info)
+                    self?.appendClaudeNotice("Report saved to \(path)", level: .info, in: conversation)
                 } else {
-                    self?.appendClaudeNotice("Thanks for the feedback!", level: .info)
+                    self?.appendClaudeNotice("Thanks for the feedback!", level: .info, in: conversation)
                 }
             } catch {
                 self?.appendClaudeNotice(
-                    "Couldn't send your feedback: \(Self.claudeRequestFailureText(error))", level: .error
+                    "Couldn't send your feedback: \(Self.claudeRequestFailureText(error))", level: .error, in: conversation
                 )
             }
         }
@@ -147,10 +151,11 @@ extension AppState {
         guard let sessionId = claudeLastSessionId else { claudeBookmarks = []; return }
         let service = claudeBookmarkService
         let generation = claudeSessionGeneration
-        Task { [weak self] in
+        let conversation = claudeTarget
+        Task {
             let marks = await service.bookmarks(sessionId: sessionId)
-            guard let self, generation == self.claudeSessionGeneration else { return }
-            self.claudeBookmarks = marks
+            guard generation == conversation.claudeSessionGeneration else { return }
+            conversation.claudeBookmarks = marks
         }
     }
 
@@ -165,13 +170,14 @@ extension AppState {
         let add = !isClaudeBookmarked(uuid)
         let service = claudeBookmarkService
         let generation = claudeSessionGeneration
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 let marks = try await service.setBookmarked(add, uuid: uuid, sessionId: sessionId)
-                guard let self, generation == self.claudeSessionGeneration else { return }
-                self.claudeBookmarks = marks
+                guard generation == conversation.claudeSessionGeneration else { return }
+                conversation.claudeBookmarks = marks
             } catch {
-                self?.appendClaudeNotice("This bookmark couldn't be written to disk.", level: .error)
+                self?.appendClaudeNotice("This bookmark couldn't be written to disk.", level: .error, in: conversation)
             }
         }
     }
@@ -181,15 +187,16 @@ extension AppState {
     /// Asks the CLI for the conversation as text and opens the export dialog.
     func exportClaudeConversation() {
         let service = claudeAgentService
+        let conversation = claudeTarget
         Task { [weak self] in
             do {
                 let export = try await service.exportConversation()
                 self?.claudeExport = export
             } catch ClaudeAgentError.notRunning {
-                self?.appendClaudeNotice("Start the conversation before exporting it.", level: .info)
+                self?.appendClaudeNotice("Start the conversation before exporting it.", level: .info, in: conversation)
             } catch {
                 self?.appendClaudeNotice(
-                    "Couldn't export the conversation: \(Self.claudeRequestFailureText(error))", level: .error
+                    "Couldn't export the conversation: \(Self.claudeRequestFailureText(error))", level: .error, in: conversation
                 )
             }
         }

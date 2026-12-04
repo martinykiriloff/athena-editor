@@ -38,11 +38,12 @@ extension AppState {
     func refreshClaudeTimeSettings() {
         let service = claudeAgentService
         let generation = claudeSessionGeneration
+        let conversation = claudeTarget
         Task { [weak self] in
             guard let settings = try? await service.settings() else { return }
-            guard let self, generation == self.claudeSessionGeneration else { return }
+            guard let self, generation == conversation.claudeSessionGeneration else { return }
             let effective = settings["effective"]
-            if let effort = settings["applied"]?["effort"]?.stringValue { self.claudeEffortLevel = effort }
+            if let effort = settings["applied"]?["effort"]?.stringValue { conversation.claudeEffortLevel = effort }
             self.claudeTimeFormat = ClaudeTimeFormat(setting: effective?["timeFormat"]?.stringValue)
             self.claudeTimeZone = effective?["timeZone"]?.stringValue.flatMap(TimeZone.init(identifier:)) ?? .current
         }
