@@ -1,0 +1,71 @@
+// AppState+ClaudeMenu.swift
+// Athena — what the Claude command menu ("/") offers and does.
+// Swift 6, strict concurrency.
+
+@preconcurrency import AppKit
+
+extension AppState {
+
+    /// The command menu's entries right now.
+    var claudeCommandMenuItems: [ClaudeMenuItem] {
+        ClaudeCommandMenu.items(
+            thinkingOn: claudeThinkingEnabled,
+            focusViewOn: claudeFocusView,
+            cliCommands: claudeSlashCommands
+        )
+    }
+
+    /// Runs a menu action that needs no view of its own. Returns `false`
+    /// for those the panel handles (pickers, file dialogs, Settings).
+    @discardableResult
+    func performClaudeMenuAction(_ action: ClaudeMenuAction) -> Bool {
+        switch action {
+        case .rewind:               claudeRewindPickerOpen = true
+        case .exportConversation:   exportClaudeConversation()
+        case .bookmarks:            claudeShowBookmarks.toggle()
+        case .clearConversation, .newConversation:
+            newClaudeConversation()
+        case .thinking:             setClaudeThinking(!claudeThinkingEnabled)
+        case .focusView:            setClaudeFocusView(!claudeFocusView)
+        case .instructions:         openClaudeInstructions()
+        case .openInTerminal:       openClaudeInTerminal()
+        case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
+        case .feedback:             openClaudeFeedbackForm()
+        case .attachFile, .mentionFile, .switchModel, .resumeConversation, .generalConfig:
+            return false
+        }
+        return true
+    }
+
+    static let claudeHelpURL = URL(string: "https://code.claude.com/docs/en/vs-code")!
+
+    /// "Instructions": the project's CLAUDE.md in the editor, created empty
+    /// when there isn't one yet.
+    func openClaudeInstructions() {
+        guard let root = workspace?.rootURL else {
+            appendClaudeNotice("Open a folder to edit its CLAUDE.md.", level: .info)
+            return
+        }
+        let file = root.appending(path: "CLAUDE.md")
+        if !FileManager.default.fileExists(atPath: file.path) {
+            guard FileManager.default.createFile(atPath: file.path, contents: Data()) else {
+                appendClaudeNotice("Couldn't create CLAUDE.md in \(root.lastPathComponent).", level: .error)
+                return
+            }
+        }
+        Task { await openFile(file) }
+    }
+
+    /// "Open Claude in Terminal": the CLI in a new terminal tab, for this
+    /// account, in the project folder.
+    func openClaudeInTerminal() {
+        let account = activeClaudeAccount
+        var command = TerminalSession.shellQuoted(account.binaryName)
+        if let config = account.configDirectory {
+            command = "CLAUDE_CONFIG_DIR=\(TerminalSession.shellQuoted(config)) " + command
+        }
+        newTerminalSession(running: command)
+        activeBottomPanel = .terminal
+        showBottomPanel = true
+    }
+}

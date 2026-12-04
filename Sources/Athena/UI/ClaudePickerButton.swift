@@ -97,6 +97,8 @@ struct ClaudePickerButton<ID: Hashable>: View {
     /// Shows a filter field over the options when set.
     var searchPrompt: String? = nil
     let help: String
+    /// Bump to open the picker from elsewhere (the command menu).
+    var openRequest: Int = 0
     let onSelect: (ID) -> Void
 
     @State private var isPresented = false
@@ -112,6 +114,7 @@ struct ClaudePickerButton<ID: Hashable>: View {
         .fixedSize()
         .onHover { isHovered = $0 }
         .help(help)
+        .onChange(of: openRequest) { _, _ in setPresented(true) }
         .anchorPreference(key: ClaudeDropdownPreferenceKey.self, value: .bounds) { anchor in
             guard isPresented else { return [] }
             return [ClaudeDropdownPresentation(

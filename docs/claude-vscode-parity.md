@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter | 🟡 (slash completions only) | `get_skills_dialog` |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Account & usage, Effort, Fast mode, Output styles, MCP servers, Hooks, Permissions, Status, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -125,7 +125,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Environment variables, process wrapper (settings) | ❌ | launch |
 | Bypass mode only when allowed (setting) | ❌ | launch |
 | Initial permission mode (setting) | ✅ | — |
-| Open Claude in the terminal | ❌ | — |
+| Open Claude in the terminal | ✅ | — |
 | Show logs; logout / login | ❌ | `claude_authenticate` |
 | Onboarding checklist / walkthrough | ❌ | — |
 | Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |

@@ -38,7 +38,7 @@ struct TerminalView: NSViewRepresentable {
         // independent of whatever minimal environment this process inherited.
         tv.startProcess(
             executable: session.shell,
-            args: ["-i", "-l"],
+            args: session.shellArguments,
             environment: nil,
             execName: nil,
             currentDirectory: session.currentDirectory
@@ -160,13 +160,14 @@ struct TerminalView: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(shell: session.shell, currentDirectory: session.currentDirectory)
+        Coordinator(shell: session.shell, currentDirectory: session.currentDirectory, arguments: session.shellArguments)
     }
 
     // LocalProcessTerminalViewDelegate predates Swift concurrency — all four methods are nonisolated.
     final class Coordinator: NSObject, LocalProcessTerminalViewDelegate {
         let shell: String
         let currentDirectory: String?
+        let arguments: [String]
         /// Theme last pushed into the view by `updateNSView`; `makeNSView`
         /// applies the initial one. Main-thread only (SwiftUI's representable
         /// callbacks), so no synchronisation is needed.
@@ -198,9 +199,10 @@ struct TerminalView: NSViewRepresentable {
         /// in an inferred main-actor context.
         private let retryGeneration = RetryGeneration()
 
-        init(shell: String, currentDirectory: String?) {
+        init(shell: String, currentDirectory: String?, arguments: [String]) {
             self.shell = shell
             self.currentDirectory = currentDirectory
+            self.arguments = arguments
         }
 
         func cancelPendingRetry() {
@@ -231,12 +233,13 @@ struct TerminalView: NSViewRepresentable {
 
             let shell = shell
             let currentDirectory = currentDirectory
+            let arguments = arguments
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak source] in
                 guard token.isCurrent(generation) else { return }
                 guard let tv = source as? LocalProcessTerminalView else { return }
                 tv.startProcess(
                     executable: shell,
-                    args: ["-i", "-l"],
+                    args: arguments,
                     environment: nil,
                     execName: nil,
                     currentDirectory: currentDirectory

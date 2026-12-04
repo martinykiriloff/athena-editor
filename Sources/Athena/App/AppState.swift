@@ -3869,13 +3869,14 @@ final class AppState {
     /// and makes it active. Titled after the detected `$SHELL` — just the
     /// shell name ("zsh") for the first session created this launch, numbered
     /// ("zsh 2", "zsh 3", …) after that.
-    func newTerminalSession(in directory: String? = nil) {
+    func newTerminalSession(in directory: String? = nil, running command: String? = nil) {
         terminalSessionSequence += 1
         let shellPath = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         let shellName = URL(fileURLWithPath: shellPath).lastPathComponent
         let title = terminalSessionSequence == 1 ? shellName : "\(shellName) \(terminalSessionSequence)"
-        let session = TerminalSession(title: title, shell: shellPath,
-                                      currentDirectory: directory ?? terminalStartDirectory)
+        let session = TerminalSession(title: command == nil ? title : "claude", shell: shellPath,
+                                      currentDirectory: directory ?? terminalStartDirectory,
+                                      initialCommand: command)
         terminalSessions.append(session)
         activeTerminalSessionId = session.id
     }

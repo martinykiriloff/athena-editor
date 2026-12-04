@@ -1,0 +1,107 @@
+// ClaudeCommandMenu.swift
+// Athena — the Claude panel's command menu ("/"), section by section as in
+// the extension.
+// Swift 6, strict concurrency.
+
+import Foundation
+
+/// The menu's sections, in the extension's order.
+enum ClaudeMenuSection: Int, CaseIterable, Sendable, Comparable {
+    case context, model, customize, settings, slashCommands, support, mcpServers
+
+    var title: String {
+        switch self {
+        case .context:       return "Context"
+        case .model:         return "Model"
+        case .customize:     return "Customize"
+        case .settings:      return "Settings"
+        case .slashCommands: return "Slash Commands"
+        case .support:       return "Support"
+        case .mcpServers:    return "MCP servers"
+        }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// What a menu entry does. Entries appear only once what they lead to works.
+enum ClaudeMenuAction: Hashable, Sendable {
+    case attachFile, mentionFile, rewind, exportConversation, bookmarks
+    case clearConversation, newConversation, resumeConversation
+    case switchModel, thinking
+    case instructions, openInTerminal
+    case generalConfig, focusView
+    case helpDocs
+    case feedback
+}
+
+struct ClaudeMenuItem: Identifiable, Sendable, Equatable {
+    enum Kind: Sendable, Equatable {
+        case action(ClaudeMenuAction)
+        /// A CLI slash command: picking it puts `/name` in the input.
+        case command(ClaudeSlashCommand)
+    }
+
+    let id: String
+    let section: ClaudeMenuSection
+    let label: String
+    let detail: String
+    let kind: Kind
+    /// For switches (Thinking, Focus view): whether it's on.
+    var isOn: Bool?
+}
+
+enum ClaudeCommandMenu {
+
+    /// Everything the menu offers right now.
+    static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand]) -> [ClaudeMenuItem] {
+        func action(_ section: ClaudeMenuSection, _ label: String, _ detail: String, _ action: ClaudeMenuAction,
+                    isOn: Bool? = nil) -> ClaudeMenuItem {
+            ClaudeMenuItem(id: "action:\(label)", section: section, label: label, detail: detail,
+                           kind: .action(action), isOn: isOn)
+        }
+        var items: [ClaudeMenuItem] = [
+            action(.context, "Attach file…", "Upload a file to include in conversation", .attachFile),
+            action(.context, "Mention file from this project…", "Reference a project file with @mention", .mentionFile),
+            action(.context, "Rewind", "Restore code and conversation to an earlier point", .rewind),
+            action(.context, "Export conversation", "Copy the conversation as plain text or save it to a file", .exportConversation),
+            action(.context, "Bookmarks", "Show your bookmarked responses beside the conversation", .bookmarks),
+            action(.context, "Clear conversation", "Start a new conversation", .clearConversation),
+            action(.context, "New conversation", "Open a new conversation in a new tab or the sidebar", .newConversation),
+            action(.context, "Resume conversation", "Continue a previous conversation", .resumeConversation),
+
+            action(.model, "Switch model…", "Change the AI model", .switchModel),
+            action(.model, "Thinking", "Toggle extended thinking mode", .thinking, isOn: thinkingOn),
+
+            action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),
+            action(.customize, "Open Claude in Terminal", "Open a new Claude instance in the Terminal", .openInTerminal),
+
+            action(.settings, "General config…", "Open Claude Code Extension configuration", .generalConfig),
+            action(.settings, "Focus view", "Show only your prompts and Claude's responses", .focusView, isOn: focusViewOn),
+
+            action(.slashCommands, "/feedback", "Send feedback to Anthropic or report a bug", .feedback),
+
+            action(.support, "View help docs", "Open help documentation", .helpDocs),
+        ]
+        // The CLI's own commands, except those the panel answers itself.
+        let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind"]
+        items += cliCommands.filter { !local.contains($0.name) }.map { command in
+            ClaudeMenuItem(id: "command:\(command.name)", section: .slashCommands, label: command.trigger,
+                           detail: command.description, kind: .command(command))
+        }
+        return items
+    }
+
+    /// Entries whose label or description contains the query, sections in
+    /// order, each section's entries in theirs.
+    static func filter(_ items: [ClaudeMenuItem], query: String) -> [ClaudeMenuItem] {
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let matching = needle.isEmpty ? items : items.filter {
+            $0.label.lowercased().contains(needle) || $0.detail.lowercased().contains(needle)
+                || $0.label.lowercased().replacingOccurrences(of: "/", with: "").hasPrefix(needle)
+        }
+        return matching.enumerated().sorted { a, b in
+            a.element.section == b.element.section ? a.offset < b.offset : a.element.section < b.element.section
+        }.map(\.element)
+    }
+}

@@ -1066,6 +1066,21 @@ struct TerminalSession: Identifiable, Sendable {
     /// The open workspace's root, or `nil` with no workspace open — the
     /// shell then falls back to its own default (usually `$HOME`).
     var currentDirectory: String? = nil
+    /// Run first, then the shell carries on interactively (e.g. `claude`
+    /// for "Open Claude in Terminal").
+    var initialCommand: String? = nil
+
+    /// The shell's arguments: interactive login, plus the initial command
+    /// followed by a fresh interactive shell when there is one.
+    var shellArguments: [String] {
+        guard let initialCommand else { return ["-i", "-l"] }
+        return ["-i", "-l", "-c", "\(initialCommand); exec \(Self.shellQuoted(shell)) -i -l"]
+    }
+
+    /// `'…'`-quotes a word for a POSIX shell.
+    static func shellQuoted(_ word: String) -> String {
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
 }
 
 extension TerminalSession {

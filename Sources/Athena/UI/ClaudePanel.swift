@@ -14,7 +14,11 @@ struct ClaudePanel: View {
     @State private var inputText: String = ""
     @State private var selectedCompletionIndex: Int = 0
     @State private var isDropTargeted: Bool = false
+    /// Bumped by the command menu to open these pickers.
+    @State private var modelMenuRequest = 0
+    @State private var historyMenuRequest = 0
     @FocusState private var inputFocused: Bool
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -177,7 +181,8 @@ struct ClaudePanel: View {
             },
             selection: appState.claudeModel.id,
             opensUpward: true,
-            help: "Model for this session"
+            help: "Model for this session",
+            openRequest: modelMenuRequest
         ) { id in
             appState.setClaudeModel(.option(id: id))
         }
@@ -221,7 +226,8 @@ struct ClaudePanel: View {
             emptyMessage: "No past conversations",
             width: 300,
             searchPrompt: "Search conversations",
-            help: "Resume a past conversation"
+            help: "Resume a past conversation",
+            openRequest: historyMenuRequest
         ) { id in
             guard let session = sessions.first(where: { $0.id == id }) else { return }
             appState.resumeClaudeSession(session)
@@ -624,6 +630,7 @@ struct ClaudePanel: View {
     /// Send is where the eye ends up after typing.
     private var composerToolbar: some View {
         HStack(spacing: appState.sf(4)) {
+            commandMenuButton
             attachMenu
             permissionModeMenu
             modelMenu
@@ -639,6 +646,23 @@ struct ClaudePanel: View {
         .padding(.leading, appState.sf(4))
         .padding(.trailing, appState.sf(6))
         .padding(.bottom, appState.sf(6))
+    }
+
+    /// Opens the command menu, as typing "/" does.
+    private var commandMenuButton: some View {
+        Button {
+            inputText = inputText.hasPrefix("/") ? "" : "/"
+            inputFocused = true
+        } label: {
+            Text("/")
+                .font(.system(size: appState.sf(12), weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: appState.sf(22), height: appState.sf(22))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Show command menu (/)")
+        .accessibilityLabel("Show command menu")
     }
 
     private var attachMenu: some View {
@@ -718,26 +742,24 @@ struct ClaudePanel: View {
 
     /// What the composer is currently offering, derived from the caret token.
     enum CompletionKind {
-        case commands([ClaudeSlashCommand])
+        /// The command menu: "/" then a filter, as in the extension.
+        case menu([ClaudeMenuItem])
         case files([QuickOpenEntry], token: String)
 
         var count: Int {
             switch self {
-            case .commands(let items):   return items.count
+            case .menu(let items):       return items.count
             case .files(let items, _):   return items.count
             }
         }
     }
 
     private var activeCompletion: CompletionKind? {
-        // `/command` only counts while it is the whole message — the CLI
-        // treats a slash command as the entire turn.
+        // `/…` only counts while it is the whole message — the CLI treats a
+        // slash command as the entire turn.
         if inputText.hasPrefix("/"), !inputText.contains(" ") {
-            let filter = String(inputText.dropFirst()).lowercased()
-            let matches = appState.claudeSlashCommands
-                .filter { filter.isEmpty || $0.name.lowercased().contains(filter) }
-                .prefix(60)
-            return matches.isEmpty ? nil : .commands(Array(matches))
+            let matches = ClaudeCommandMenu.filter(appState.claudeCommandMenuItems, query: String(inputText.dropFirst()))
+            return matches.isEmpty ? nil : .menu(matches)
         }
 
         guard let token = mentionToken else { return nil }
@@ -782,9 +804,9 @@ struct ClaudePanel: View {
     private func acceptSelectedCompletion() -> KeyPress.Result {
         guard let completion = activeCompletion else { return .ignored }
         switch completion {
-        case .commands(let items):
+        case .menu(let items):
             guard items.indices.contains(selectedCompletionIndex) else { return .ignored }
-            accept(.command(items[selectedCompletionIndex]))
+            accept(.menuItem(items[selectedCompletionIndex]))
         case .files(let items, _):
             guard items.indices.contains(selectedCompletionIndex) else { return .ignored }
             accept(.file(items[selectedCompletionIndex]))
@@ -813,16 +835,23 @@ struct ClaudePanel: View {
 
     /// One accepted completion.
     enum CompletionChoice {
-        case command(ClaudeSlashCommand)
+        case menuItem(ClaudeMenuItem)
         case file(QuickOpenEntry)
     }
 
     private func accept(_ choice: CompletionChoice) {
         switch choice {
-        case .command(let command):
-            // Leave the trailing space so an argument hint can be typed
-            // straight away; commands without arguments send as-is.
-            inputText = command.argumentHint.isEmpty ? command.trigger : command.trigger + " "
+        case .menuItem(let item):
+            switch item.kind {
+            case .command(let command):
+                // Leave the trailing space so an argument hint can be typed
+                // straight away; commands without arguments send as-is.
+                inputText = command.argumentHint.isEmpty ? command.trigger : command.trigger + " "
+            case .action(let action):
+                // Switches keep the menu open, as in the extension.
+                if item.isOn == nil { inputText = "" }
+                perform(action)
+            }
 
         case .file(let entry):
             appState.addClaudeContext(ClaudeContextRef(url: entry.file.url, lineRange: nil, kind: .file))
@@ -835,6 +864,19 @@ struct ClaudePanel: View {
     }
 
     // MARK: - Actions
+
+    /// A command-menu action: the app's own, or one needing this view.
+    private func perform(_ action: ClaudeMenuAction) {
+        guard !appState.performClaudeMenuAction(action) else { return }
+        switch action {
+        case .attachFile:         presentAttachmentPicker()
+        case .mentionFile:        inputText = "@"; inputFocused = true
+        case .switchModel:        modelMenuRequest += 1
+        case .resumeConversation: historyMenuRequest += 1
+        case .generalConfig:      openSettings()
+        default:                  break
+        }
+    }
 
     private func submit() {
         let text = inputText
@@ -871,10 +913,13 @@ private struct CompletionList: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     switch completion {
-                    case .commands(let commands):
-                        ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                            commandRow(command, isSelected: index == selectedIndex)
-                                .id(command.id)
+                    case .menu(let items):
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            if index == 0 || items[index - 1].section != item.section {
+                                sectionHeader(item.section.title)
+                            }
+                            menuRow(item, isSelected: index == selectedIndex)
+                                .id(item.id)
                         }
                     case .files(let entries, _):
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -895,25 +940,42 @@ private struct CompletionList: View {
 
     private var selectedId: String? {
         switch completion {
-        case .commands(let items): return items.indices.contains(selectedIndex) ? items[selectedIndex].id : nil
+        case .menu(let items): return items.indices.contains(selectedIndex) ? items[selectedIndex].id : nil
         case .files(let items, _): return items.indices.contains(selectedIndex) ? items[selectedIndex].id : nil
         }
     }
 
-    private func commandRow(_ command: ClaudeSlashCommand, isSelected: Bool) -> some View {
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: appState.sf(9), weight: .semibold))
+            .tracking(0.5)
+            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, appState.sf(10))
+            .padding(.top, appState.sf(6))
+            .padding(.bottom, appState.sf(2))
+    }
+
+    private func menuRow(_ item: ClaudeMenuItem, isSelected: Bool) -> some View {
         Button {
-            onSelect(.command(command))
+            onSelect(.menuItem(item))
         } label: {
             HStack(spacing: appState.sf(8)) {
-                Text(command.trigger)
-                    .font(.system(size: appState.sf(11), design: .monospaced))
+                Text(item.label)
+                    .font(.system(size: appState.sf(11), design: isCommand(item) ? .monospaced : .default))
                     .foregroundStyle(.primary)
                     .layoutPriority(1)
-                Text(command.description)
+                Text(item.detail)
                     .font(.system(size: appState.sf(10)))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if let on = item.isOn {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: appState.sf(10)))
+                        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                        .accessibilityLabel(on ? "On" : "Off")
+                }
             }
             .padding(.horizontal, appState.sf(10))
             .padding(.vertical, appState.sf(4))
@@ -921,6 +983,11 @@ private struct CompletionList: View {
             .background(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
         }
         .buttonStyle(.plain)
+    }
+
+    private func isCommand(_ item: ClaudeMenuItem) -> Bool {
+        if case .command = item.kind { return true }
+        return item.label.hasPrefix("/")
     }
 
     private func fileRow(_ entry: QuickOpenEntry, isSelected: Bool) -> some View {
