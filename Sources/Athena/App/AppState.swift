@@ -437,6 +437,12 @@ final class AppState {
     var claudeMCPBusy: [String: String] = [:]
     var claudeMCPAwaitingAuth: String?
     var claudeMCPError: String?
+    /// Hooks, Memory or Slash commands, when open, and what they show.
+    var claudeCustomizeDialog: ClaudeCustomizeDialog?
+    var claudeHooks: ClaudeHooksListing?
+    var claudeMemory: ClaudeMemoryDialog?
+    var claudeSkills: [ClaudeSkill] = []
+    var claudeCustomizeError: String?
     /// The permission rules dialog.
     var claudePermissionsDialogOpen: Bool = false
     var claudePermissionRules: ClaudePermissionRules?

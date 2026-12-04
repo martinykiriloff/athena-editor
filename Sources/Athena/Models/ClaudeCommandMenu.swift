@@ -30,6 +30,7 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case clearConversation, newConversation, resumeConversation
     case switchModel, accountUsage, thinking, effort, fastMode
     case status, outputStyles, instructions, openInTerminal, mcpServers, permissions
+    case hooks, memory, slashCommands
     case mcpServer(String)
     case generalConfig, focusView
     case helpDocs
@@ -90,9 +91,12 @@ enum ClaudeCommandMenu {
             action(.model, "Thinking", "Toggle extended thinking mode", .thinking, isOn: thinkingOn),
 
             action(.customize, "MCP servers", "Configure Model Context Protocol servers", .mcpServers),
+            action(.customize, "Hooks", "View and edit hooks", .hooks),
             action(.customize, "Permissions", "View and edit permission rules", .permissions),
             action(.customize, "Output styles", "Change response formatting style", .outputStyles),
             action(.customize, "Status", "Version, session, account, model and server details", .status),
+            action(.customize, "Slash commands", "Browse slash commands", .slashCommands),
+            action(.customize, "Memory", "View and manage what Claude remembers about this project", .memory),
             action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),
             action(.customize, "Open Claude in Terminal", "Open a new Claude instance in the Terminal", .openInTerminal),
 

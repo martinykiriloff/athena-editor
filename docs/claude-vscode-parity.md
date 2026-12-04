@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Hooks, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Sandbox, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -105,9 +105,9 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Status: version, session, account, model, servers | ✅ | `get_status` |
 | MCP servers: status, enable/disable, reconnect, authenticate (+ callback URL), clear auth, add, remove; one menu row per server | ✅ | `mcp_status`, `mcp_toggle`, `mcp_reconnect`, `mcp_authenticate`, `mcp_clear_auth`, `mcp_set_servers` |
 | Permission rules: list (allow/ask/deny, source, why read-only), add, remove | ✅ | `list_permission_rules`, `claude edit-permission-rules --json` |
-| Hooks: list, add, remove | ❌ | `get_hooks_listing`, `update_settings` |
-| Memory: CLAUDE.md files | ❌ | `get_memory_dialog` |
-| Skills and slash commands browser | ❌ | `get_skills_dialog`, `reload_skills` |
+| Hooks: list by event, add a command hook, remove | ✅ (other hook types: add via settings file) | `get_hooks_listing`, `claude edit-hook --json` |
+| Memory: CLAUDE.md files (open/create), memory folders, auto-memory | ✅ | `get_memory_dialog`, `claude edit-memory-settings --json` |
+| Skills and slash commands browser; on / name only / user only / off | ✅ | `get_skills_dialog`, `claude edit-skill-overrides --json` |
 | Sandbox | ❌ | `get_sandbox_dialog` |
 | Plugins and marketplaces | ❌ | `reload_plugins` + `claude plugin` |
 | Send feedback / report a bug (`/feedback`) | ✅ | `submit_feedback` |

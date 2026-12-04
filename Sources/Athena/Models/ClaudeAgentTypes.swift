@@ -1234,3 +1234,139 @@ struct ClaudePermissionRules: Sendable, Equatable {
         managedOnly = state["managedOnly"]?.boolValue ?? false
     }
 }
+
+// MARK: - Hooks, memory, skills (the Customize dialogs)
+
+/// `get_hooks_listing`: hooks in effect, the events they can attach to,
+/// and policy switches.
+struct ClaudeHooksListing: Sendable, Equatable {
+    struct Hook: Identifiable, Sendable, Equatable {
+        let event: String
+        let matcher: String
+        let source: String
+        let sourceLabel: String
+        let type: String
+        let displayText: String
+        let disabled: Bool
+        /// `{matcher, config}` when it can be edited here.
+        let editable: JSONValue?
+        var id: String { "\(event)|\(source)|\(matcher)|\(displayText)" }
+    }
+    struct Event: Identifiable, Sendable, Equatable {
+        let name: String
+        let summary: String
+        let supportsMatcher: Bool
+        var id: String { name }
+    }
+
+    let hooks: [Hook]
+    let events: [Event]
+    let allDisabled: Bool
+    let managedOnly: Bool
+
+    init(json: JSONValue) {
+        let listing = json["listing"] ?? json
+        hooks = (listing["hooks"]?.arrayValue ?? []).compactMap { hook in
+            guard let event = hook["event"]?.stringValue else { return nil }
+            return Hook(event: event, matcher: hook["matcher"]?.stringValue ?? "",
+                        source: hook["source"]?.stringValue ?? "", sourceLabel: hook["sourceLabel"]?.stringValue ?? "",
+                        type: hook["type"]?.stringValue ?? "command",
+                        displayText: hook["displayText"]?.stringValue ?? hook["commandText"]?.stringValue ?? "",
+                        disabled: hook["disabled"]?.boolValue ?? false, editable: hook["editable"])
+        }
+        events = (listing["eventCatalog"]?.arrayValue ?? listing["events"]?.arrayValue ?? []).compactMap { event in
+            guard let name = event["name"]?.stringValue else { return nil }
+            return Event(name: name, summary: event["summary"]?.stringValue ?? "",
+                         supportsMatcher: event["supportsMatcher"]?.boolValue ?? false)
+        }
+        allDisabled = listing["policy"]?["allDisabled"]?.boolValue ?? false
+        managedOnly = listing["policy"]?["managedOnly"]?.boolValue ?? false
+    }
+}
+
+/// `get_memory_dialog`: instruction files, memory folders, auto-memory.
+struct ClaudeMemoryDialog: Sendable, Equatable {
+    struct File: Identifiable, Sendable, Equatable {
+        let kind: String
+        let path: String
+        let label: String
+        let description: String
+        let exists: Bool
+        var id: String { path }
+    }
+    struct Toggle: Sendable, Equatable {
+        let shown: Bool
+        let enabled: Bool
+        let toggleable: Bool
+        let detail: String?
+    }
+
+    let files: [File]
+    let folders: [File]
+    let autoMemory: Toggle
+    let autoDream: Toggle
+
+    init(json: JSONValue) {
+        func file(_ entry: JSONValue) -> File? {
+            guard let path = entry["path"]?.stringValue else { return nil }
+            return File(kind: entry["kind"]?.stringValue ?? "", path: path, label: entry["label"]?.stringValue ?? path,
+                        description: entry["description"]?.stringValue ?? "", exists: entry["exists"]?.boolValue ?? true)
+        }
+        func toggle(_ entry: JSONValue?, shownByDefault: Bool) -> Toggle {
+            Toggle(shown: entry?["shown"]?.boolValue ?? shownByDefault, enabled: entry?["enabled"]?.boolValue ?? false,
+                   toggleable: entry?["toggleable"]?.boolValue ?? false, detail: entry?["detail"]?.stringValue)
+        }
+        files = (json["files"]?.arrayValue ?? []).compactMap(file)
+        folders = (json["folders"]?.arrayValue ?? []).compactMap(file)
+        autoMemory = toggle(json["auto_memory"], shownByDefault: true)
+        autoDream = toggle(json["auto_dream"], shownByDefault: false)
+    }
+}
+
+/// `get_skills_dialog`: skills and commands, and how each is offered.
+struct ClaudeSkill: Identifiable, Sendable, Equatable {
+    let name: String
+    let displayName: String
+    let description: String
+    let source: String
+    let tokens: Int
+    /// on, name-only, user-invocable-only, off.
+    let state: String
+    /// Why it can't be changed here (plugin, author, policy, flag…).
+    let lock: String?
+    let handles: JSONValue?
+    var id: String { name }
+
+    init(json: JSONValue) {
+        name = json["name"]?.stringValue ?? "?"
+        displayName = json["display_name"]?.stringValue ?? name
+        description = json["description"]?.stringValue ?? ""
+        source = json["source"]?.stringValue ?? ""
+        tokens = json["tokens"]?.intValue ?? 0
+        state = json["state"]?.stringValue ?? "on"
+        lock = json["lock"]?.stringValue ?? json["locked"]?.stringValue
+        handles = json["handles"]
+    }
+
+    static let states = ["on", "name-only", "user-invocable-only", "off"]
+
+    /// The extension's names and descriptions.
+    static func stateLabel(_ state: String) -> String {
+        ["on": "On", "name-only": "Name only", "user-invocable-only": "User only", "off": "Off"][state] ?? state
+    }
+    static func stateDetail(_ state: String) -> String {
+        ["on": "Listed for Claude, and yours to invoke",
+         "name-only": "Listed for Claude by name only, without its description",
+         "user-invocable-only": "Yours to invoke; Claude does not see it",
+         "off": "Hidden from Claude and from the command list"][state] ?? ""
+    }
+    static func lockReason(_ lock: String) -> String {
+        ["plugin": "Managed with its plugin", "author": "Set in the skill's own file",
+         "policy": "Set by a higher-priority configuration", "flag": "Set by a higher-priority configuration",
+         "reserved-name": "Settings can't store an entry with this name; rename the skill's folder or file to configure it"][lock] ?? lock
+    }
+    /// Clicking moves to the next state, as in the extension.
+    static func nextState(after state: String) -> String {
+        states[((states.firstIndex(of: state) ?? -1) + 1) % states.count]
+    }
+}

@@ -280,4 +280,36 @@ struct ClaudePanelFlowTests {
         while await listed(), clock.now < deadline { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
         #expect(await !listed(), "and drops it once removed")
     }
+
+    /// A command hook added to the project's local settings is listed by
+    /// the session and removed again. Writes only inside the temporary project.
+    @Test func hookRoundTrip() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        let command = "echo athena-hook-\(UUID().uuidString.prefix(8))"
+        let problem = await state.addClaudeHook(event: "Stop", matcher: "", command: command, source: "localSettings")
+        #expect(problem == nil, "\(problem ?? "")")
+
+        func find() async -> ClaudeHooksListing.Hook? {
+            (try? await state.claudeAgentService.hooksListing())?.hooks.first { $0.displayText.contains(command) }
+        }
+        let clock = ContinuousClock()
+        var deadline = clock.now.advanced(by: .seconds(30))
+        while await find() == nil, clock.now < deadline { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        let hook = try #require(await find(), "the session lists the new hook")
+
+        state.removeClaudeHook(hook)
+        deadline = clock.now.advanced(by: .seconds(30))
+        while await find() != nil, clock.now < deadline { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        #expect(await find() == nil, "and drops it once removed")
+
+        let memory = try await state.claudeAgentService.memoryDialog()
+        #expect(memory.files.contains { $0.kind == "project" })
+        #expect(!(try await state.claudeAgentService.skills()).isEmpty)
+    }
 }

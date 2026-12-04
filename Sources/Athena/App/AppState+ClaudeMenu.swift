@@ -33,7 +33,10 @@ extension AppState {
             newClaudeConversation()
         case .thinking:             setClaudeThinking(!claudeThinkingEnabled)
         case .focusView:            setClaudeFocusView(!claudeFocusView)
-        case .instructions:         openClaudeInstructions()
+        case .instructions:         openClaudeCustomize(.memory)
+        case .hooks:                openClaudeCustomize(.hooks)
+        case .memory:               openClaudeCustomize(.memory)
+        case .slashCommands:        openClaudeCustomize(.skills)
         case .openInTerminal:       openClaudeInTerminal()
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
         case .status:               claudeInfoDialog = .status

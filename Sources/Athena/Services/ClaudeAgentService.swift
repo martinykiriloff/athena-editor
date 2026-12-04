@@ -310,6 +310,21 @@ actor ClaudeAgentService {
         ClaudePermissionRules(json: try await request(subtype: "list_permission_rules", fields: [:]))
     }
 
+    // MARK: - Customize dialogs
+
+    func hooksListing() async throws -> ClaudeHooksListing {
+        ClaudeHooksListing(json: try await request(subtype: "get_hooks_listing", fields: [:]))
+    }
+
+    func memoryDialog() async throws -> ClaudeMemoryDialog {
+        ClaudeMemoryDialog(json: try await request(subtype: "get_memory_dialog", fields: [:]))
+    }
+
+    func skills() async throws -> [ClaudeSkill] {
+        let response = try await request(subtype: "get_skills_dialog", fields: [:])
+        return (response["skills"]?.arrayValue ?? []).map(ClaudeSkill.init(json:))
+    }
+
     // MARK: - MCP servers
 
     func mcpServers() async throws -> [ClaudeMCPServer] {

@@ -225,4 +225,19 @@ struct ClaudePanelSnapshotTests {
         """#.utf8)))
         try await render(ClaudePermissionsDialog(), state: state, name: "permissions-dialog", size: CGSize(width: 540, height: 540))
     }
+
+    @Test func customizeDialogs() async throws {
+        let state = makeState()
+        func json(_ text: String) -> JSONValue { try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+        state.claudeHooks = ClaudeHooksListing(json: json(#"{"hooks":[{"event":"PreToolUse","matcher":"Edit|Write","source":"userSettings","sourceLabel":"User settings (~/.claude/settings.json)","type":"command","displayText":"~/hooks/enforce-layer-rules.sh","editable":{"matcher":"Edit|Write","config":{"type":"command","command":"x"}}},{"event":"Stop","matcher":"","source":"pluginHook","sourceLabel":"Plugin: centric","type":"command","displayText":"notify.sh"}],"eventCatalog":[{"name":"PreToolUse","summary":"Before tool execution","supportsMatcher":true}],"policy":{}}"#))
+        state.claudeMemory = ClaudeMemoryDialog(json: json(#"{"files":[{"kind":"user","path":"/u/CLAUDE.md","label":"User instructions","description":"Saved in ~/.claude/CLAUDE.md","exists":true},{"kind":"project","path":"/p/CLAUDE.md","label":"Project instructions","description":"Saved in ./CLAUDE.md","exists":false}],"folders":[{"kind":"auto","path":"/u/.claude/projects/p/memory/","label":"Open auto-memory folder"}],"auto_memory":{"enabled":true,"toggleable":true},"auto_dream":{"shown":false,"enabled":false,"toggleable":false,"detail":"can't be turned on here; use a session started outside Claude Code"}}"#))
+        state.claudeSkills = [
+            ClaudeSkill(json: json(#"{"name":"review","display_name":"review","description":"Review a pull request","source":"user","tokens":120,"state":"on"}"#)),
+            ClaudeSkill(json: json(#"{"name":"vercel:deploy","display_name":"vercel:deploy","description":"Deploy to Vercel","source":"plugin","tokens":300,"state":"user-invocable-only","lock":"plugin"}"#)),
+        ]
+        for dialog in [ClaudeCustomizeDialog.hooks, .memory, .skills] {
+            try await render(ClaudeCustomizeDialogHost(dialog: dialog), state: state, name: "customize-\(dialog.rawValue)",
+                             size: CGSize(width: 540, height: 540))
+        }
+    }
 }
