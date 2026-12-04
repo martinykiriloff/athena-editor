@@ -463,6 +463,10 @@ struct ClaudePanel: View {
                     .multilineTextAlignment(.center)
             }
 
+            if appState.claudeOnboardingVisible {
+                ClaudeOnboardingView { suggestion in useStarter(suggestion) }
+            }
+
             // Starters fill the composer rather than sending, so the user can
             // adjust the prompt first.
             VStack(spacing: appState.sf(6)) {

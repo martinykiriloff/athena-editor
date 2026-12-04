@@ -281,3 +281,29 @@ struct ClaudeCLIStartedTurnTests {
         #expect(!state.claudeIsStreaming)
     }
 }
+
+@Suite("Claude onboarding")
+@MainActor
+struct ClaudeOnboardingTests {
+
+    @Test func whatCompletesEachMilestone() {
+        #expect(ClaudeMilestone.all.map(\.id) == ["write-code", "highlight-code", "claude-rules", "auto-accept", "plan-mode"])
+        #expect(ClaudeMilestone.completed(byTool: "Edit", filePath: "/r/src/a.ts") == ["write-code"])
+        #expect(ClaudeMilestone.completed(byTool: "Write", filePath: "/r/CLAUDE.md") == ["write-code", "claude-rules"])
+        #expect(ClaudeMilestone.completed(byTool: "ExitPlanMode", filePath: nil) == ["plan-mode"])
+        #expect(ClaudeMilestone.completed(byTool: "Read", filePath: "/r/CLAUDE.md").isEmpty)
+        #expect(ClaudeMilestone.completed(bySendingWithSelection: true, mode: .acceptEdits) == ["highlight-code", "auto-accept"])
+    }
+
+    @Test func aSuccessfulEditTicksItOffAndFinishingHidesIt() {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.apply(.toolStarted(id: "t1", name: "Write", parentToolUseId: nil))
+        state.apply(.toolInputUpdated(id: "t1", input: .object(["file_path": .string("/r/CLAUDE.md")])))
+        state.apply(.toolResult(id: "t1", text: "ok", isError: false))
+        #expect(state.claudeOnboardingCompleted.isSuperset(of: ["write-code", "claude-rules"]))
+        state.claudeOnboardingCompleted = Set(ClaudeMilestone.all.map(\.id))
+        state.claudeOnboardingDismissed = true
+        #expect(!state.claudeOnboardingVisible)
+    }
+}

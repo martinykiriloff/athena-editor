@@ -430,6 +430,9 @@ extension AppState {
         claudePendingAttachments = []
         claudePendingContexts = []
         claudePromptSuggestion = nil
+        completeClaudeMilestones(ClaudeMilestone.completed(
+            bySendingWithSelection: contexts.contains { $0.kind == .selection } || claudeAutoContext?.lineRange != nil,
+            mode: claudePermissionMode))
 
         let isFirstPrompt = !claudeTimeline.contains { if case .user = $0.kind { return true }; return false }
         appendClaudeItem(.init(
@@ -1109,6 +1112,9 @@ extension AppState {
                 call.finishedAt = Date()
             }
             noteClaudeFileWrite(toolId: id)
+            if !isError, let call = claudeTimeline.compactMap(\.toolCall).last(where: { $0.id == id }) {
+                completeClaudeMilestones(ClaudeMilestone.completed(byTool: call.name, filePath: call.filePath))
+            }
 
         case .permissionRequest(let request):
             claudePendingPermissions.append(request)

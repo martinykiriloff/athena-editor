@@ -111,7 +111,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Sandbox | ✅ (mode, unsandboxed fallback, excluded commands, restrictions; edits via `claude edit-sandbox-settings`) | `get_sandbox_dialog` |
 | Plugins and marketplaces | ✅ (installed/available, install with scope, enable/disable/update/uninstall, command confirmation, reload; Marketplaces tab: add, refresh, remove. A real add/remove wasn't run in tests — it writes user settings; a refused add was) | `reload_plugins` + `claude plugin` |
 | Send feedback / report a bug (`/feedback`) | ✅ | `submit_feedback` |
-| Session survey ("How is Claude doing?") | ❌ | `submit_survey_feedback` |
+| Session survey ("How is Claude doing?") | ❌ (not built: the rating goes to Anthropic as an extension analytics event, `tengu_feedback_survey_event`, over a channel Athena has no verified way to use) | analytics |
 
 ## 8. Editor integration and extension settings
 
@@ -128,7 +128,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Open Claude in the terminal | ✅ | — |
 | Sign-in screen (Claude.ai subscription / Console / third-party docs; Continue in browser; pasted code); Switch account; Sign out; `/login` `/logout`; never-prompt setting | ✅ (request shapes checked against claude 2.1.337; a full browser sign-in and a real sign-out were not run, as they replace or remove the machine's credentials) | `claude_authenticate`, `claude_oauth_wait_for_completion`, `claude_oauth_callback`, `claude auth status/logout` |
 | Show logs (command palette: "Claude: Show Logs") | ✅ (launches, exits, stderr, refused control requests, `claude …` commands with secrets redacted; last 5000 lines, in memory) | — |
-| Onboarding checklist / walkthrough | ❌ | — |
+| Onboarding checklist ("Learn Claude Code") | ✅ (the extension's five milestones, completed the same way, "Show me" pages whose suggestions fill the composer, Finish onboarding, `hideOnboarding` setting. The extension shows it only behind a server experiment gate Athena can't read, so Athena shows it until finished or hidden) | — |
 | Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |
 | Open in another VS Code window, Claude Desktop; marketplace review prompt; Python env | ➖ | — |
 

@@ -378,6 +378,11 @@ final class AppState {
     @ObservationIgnored var claudeMentionIndexKey: String?
     @ObservationIgnored var claudeMentionIndexTask: Task<Void, Never>?
     @ObservationIgnored let claudeMentionFileService = ClaudeMentionFileService()
+    /// "Learn Claude Code": milestones done, and whether it was finished.
+    var claudeOnboardingCompleted: Set<String> = []
+    var claudeOnboardingDismissed: Bool = false
+    /// Never show the checklist (VS Code's `hideOnboarding`).
+    var claudeHideOnboarding: Bool = false
     /// "Create Worktree": the name dialog and its progress.
     var claudeWorktreeDialogOpen: Bool = false
     var claudeWorktreeCreating: Bool = false
@@ -1567,6 +1572,9 @@ final class AppState {
         async let cdlp = settingsService.value(for: "claudeDisableLoginPrompt", default: false)
         async let crgi = settingsService.value(for: "claudeRespectGitIgnore", default: true)
         async let ccar = settingsService.value(for: "claudeContinueAfterReload", default: true)
+        async let cobc = settingsService.value(for: "claudeOnboardingCompleted", default: [String]())
+        async let cobd = settingsService.value(for: "claudeOnboardingDismissed", default: false)
+        async let chob = settingsService.value(for: "claudeHideOnboarding", default: false)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1611,6 +1619,9 @@ final class AppState {
         claudeDisableLoginPrompt = await cdlp
         claudeRespectGitIgnore = await crgi
         claudeContinueAfterReload = await ccar
+        claudeOnboardingCompleted = Set(await cobc)
+        claudeOnboardingDismissed = await cobd
+        claudeHideOnboarding = await chob
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr
