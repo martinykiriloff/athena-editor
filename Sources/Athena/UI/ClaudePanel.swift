@@ -16,7 +16,6 @@ struct ClaudePanel: View {
     @State private var isDropTargeted: Bool = false
     /// Bumped by the command menu to open these pickers.
     @State private var modelMenuRequest = 0
-    @State private var historyMenuRequest = 0
     @FocusState private var inputFocused: Bool
     @Environment(\.openSettings) private var openSettings
 
@@ -27,10 +26,15 @@ struct ClaudePanel: View {
             if appState.claudeConversations.count > 1 {
                 ClaudeTabBar()
             }
-            if appState.claudeShowBookmarks {
-                ClaudeBookmarksPane()
+            if appState.claudeSessionManagerOpen {
+                ClaudeSessionManager()
+                    .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                if appState.claudeShowBookmarks {
+                    ClaudeBookmarksPane()
+                }
+                timeline
             }
-            timeline
             composer
         }
         .sheet(isPresented: Binding(
@@ -165,7 +169,13 @@ struct ClaudePanel: View {
                     .help(String(format: "Session cost: $%.4f", appState.claudeSessionCostUSD))
             }
 
-            historyMenu
+            PanelIconButton(systemImage: "clock.arrow.circlepath", help: "Session history — past conversations, groups, archive") {
+                if appState.claudeSessionManagerOpen {
+                    appState.claudeSessionManagerOpen = false
+                } else {
+                    appState.openClaudeSessionManager()
+                }
+            }
 
             PanelIconButton(
                 systemImage: appState.claudeShowBookmarks ? "bookmark.fill" : "bookmark",
@@ -263,33 +273,6 @@ struct ClaudePanel: View {
 
     /// Past conversations for this workspace, read from the CLI's own
     /// transcript store so the list matches `claude --resume` exactly.
-    private var historyMenu: some View {
-        let sessions = appState.claudeRecentSessions
-        return ClaudePickerButton(
-            icon: "clock.arrow.circlepath",
-            header: "Recent conversations",
-            options: sessions.map {
-                ClaudePickerOption(
-                    id: $0.id,
-                    title: $0.displayTitle,
-                    detail: $0.modifiedAt.formatted(.relative(presentation: .named))
-                )
-            },
-            emptyMessage: "No past conversations",
-            width: 300,
-            searchPrompt: "Search conversations",
-            help: "Resume a past conversation",
-            openRequest: historyMenuRequest
-        ) { id in
-            guard let session = sessions.first(where: { $0.id == id }) else { return }
-            appState.resumeClaudeSession(session)
-        }
-        // Reload for a new session, a different project, or another account.
-        .task(id: "\(appState.claudeSessionGeneration)|\(appState.workspace?.rootURL.path ?? "")|\(appState.activeClaudeAccount.id)") {
-            await appState.loadClaudeRecentSessions()
-        }
-    }
-
     // MARK: - Timeline
 
     private var timeline: some View {
@@ -924,7 +907,7 @@ struct ClaudePanel: View {
         case .attachFile:         presentAttachmentPicker()
         case .mentionFile:        inputText = "@"; inputFocused = true
         case .switchModel:        modelMenuRequest += 1
-        case .resumeConversation: historyMenuRequest += 1
+        case .resumeConversation: appState.openClaudeSessionManager()
         case .generalConfig:      openSettings()
         default:                  break
         }

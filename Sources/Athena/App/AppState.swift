@@ -309,6 +309,16 @@ final class AppState {
     /// conversation instead of the one on screen — how a background tab's
     /// events and late task results land in their own conversation.
     @ObservationIgnored var claudeConversationOverride: ClaudeConversation?
+    /// The session manager and what it remembers (groups, archive, unread).
+    var claudeSessionManagerOpen: Bool = false
+    var claudeSessionLibrary = ClaudeSessionLibrary()
+    @ObservationIgnored var claudeSessionLibraryService = ClaudeSessionLibraryService()
+    /// "Start new session in this group": the tab, and the group its session
+    /// joins once the CLI names it.
+    @ObservationIgnored var claudePendingGroupForNewSession: (conversation: UUID, group: UUID)?
+    /// Archive sessions after this many days without activity
+    /// (VS Code's `archiveInactiveSessions`); 0 turns it off.
+    var claudeArchiveInactiveDays: Int = 14
     /// Sessions of closed tabs, newest last, for ⌘⇧T.
     @ObservationIgnored var claudeClosedSessionIds: [String] = []
     /// The last thing closed was a Claude tab, so ⌘⇧T reopens that.
@@ -1466,6 +1476,7 @@ final class AppState {
         async let cipm = settingsService.value(for: "claudeInitialPermissionMode", default: ClaudePermissionMode.normal.rawValue)
         async let csmt = settingsService.value(for: "claudeShowMessageTimestamps", default: true)
         async let cabp = settingsService.value(for: "claudeAllowBypassPermissions", default: false)
+        async let caid = settingsService.value(for: "claudeArchiveInactiveDays", default: 14)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1500,6 +1511,7 @@ final class AppState {
         claudeInitialPermissionMode = ClaudePermissionMode(rawValue: await cipm) ?? .normal
         claudeShowMessageTimestamps = await csmt
         claudeAllowBypassPermissions = await cabp
+        claudeArchiveInactiveDays = await caid
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

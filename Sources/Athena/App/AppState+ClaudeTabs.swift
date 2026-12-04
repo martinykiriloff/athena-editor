@@ -66,7 +66,9 @@ extension AppState {
         showClaudePanel = true
         let conversation = openClaudeConversationTab(resuming: sessionId)
         conversation.claudeLastSessionId = sessionId
-        if let session = claudeRecentSessions.first(where: { $0.id == sessionId }) {
+        Task {
+            if !claudeRecentSessions.contains(where: { $0.id == sessionId }) { await loadClaudeRecentSessions(limit: 500) }
+            guard let session = claudeRecentSessions.first(where: { $0.id == sessionId }) else { return }
             withClaudeConversation(conversation) { loadClaudeHistory(of: session) }
         }
     }

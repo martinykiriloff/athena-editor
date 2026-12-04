@@ -553,6 +553,14 @@ struct SettingsView: View {
                         appState.persistSetting(v, for: "claudeAllowBypassPermissions")
                     }
             }
+            SettingRow("Archive Inactive Sessions (days)") {
+                Stepper(value: Binding(
+                    get: { appState.claudeArchiveInactiveDays },
+                    set: { appState.claudeArchiveInactiveDays = $0; appState.persistSetting($0, for: "claudeArchiveInactiveDays") }
+                ), in: 0...365) {
+                    Text(appState.claudeArchiveInactiveDays == 0 ? "Never" : "\(appState.claudeArchiveInactiveDays)")
+                }
+            }
             SettingRow("Show Message Timestamps") {
                 Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
                     .onChange(of: appState.claudeShowMessageTimestamps) { _, v in
@@ -973,7 +981,7 @@ enum SettingsIndex {
     static let claudeCode = SettingsIndexEntry(
         title: "Claude Code",
         labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode",
-                 "Allow Bypass Permissions Mode",
+                 "Allow Bypass Permissions Mode", "Archive Inactive Sessions (days)",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
                  "Use Only My Spinner Verbs"])
 

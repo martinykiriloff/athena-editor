@@ -256,4 +256,19 @@ struct ClaudePanelSnapshotTests {
         state.claudeConversations += [second, third]
         try await render(ClaudePanel(), state: state, name: "tabs", size: CGSize(width: 380, height: 200))
     }
+
+    @Test func sessionManager() async throws {
+        let state = makeState()
+        func session(_ id: String, _ title: String, _ hoursAgo: Double) -> ClaudeStoredSession {
+            ClaudeStoredSession(id: id, cwd: "/w", title: title, modifiedAt: Date().addingTimeInterval(-hoursAgo * 3600))
+        }
+        state.claudeRecentSessions = [session("s1", "Fix the checkout total", 1), session("s2", "Add dark mode", 5),
+                                      session("s3", "Release notes for 1.2", 30), session("s4", "Why is CI slow?", 50)]
+        state.claudeSessionLibrary.newGroup(named: "Release 1.2", with: "s3")
+        state.claudeSessionLibrary.unread = ["s2"]
+        state.claudeLastSessionId = "s1"
+        state.claudeIsStreaming = true
+        state.claudeSessionManagerOpen = true
+        try await render(ClaudePanel(), state: state, name: "session-manager", size: CGSize(width: 380, height: 420))
+    }
 }

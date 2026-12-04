@@ -305,13 +305,13 @@ extension AppState {
 
     /// Loads the resumable conversations for this workspace, for the panel's
     /// history menu.
-    func loadClaudeRecentSessions() async {
+    func loadClaudeRecentSessions(limit: Int = 40) async {
         guard let root = workspace?.rootURL else {
             claudeRecentSessions = []
             return
         }
         let account = activeClaudeAccount
-        let sessions = await claudeSessionStore.recentSessions(workspace: root, account: account)
+        let sessions = await claudeSessionStore.recentSessions(workspace: root, account: account, limit: limit)
         // The project or account changed while reading: this list is stale.
         guard workspace?.rootURL == root, activeClaudeAccount == account else { return }
         claudeRecentSessions = sessions
@@ -922,6 +922,11 @@ extension AppState {
             claudeLastSessionId = info.sessionId.isEmpty ? claudeLastSessionId : info.sessionId
             reloadClaudeBookmarks()
             refreshClaudeTimeSettings()
+            if let pending = claudePendingGroupForNewSession, pending.conversation == claudeTarget.id,
+               !info.sessionId.isEmpty {
+                claudePendingGroupForNewSession = nil
+                editClaudeSessionLibrary { $0.add(info.sessionId, to: pending.group) }
+            }
             claudeStatus = ""
             // The CLI may start in another mode than asked (settings, policy).
             if let mode = ClaudePermissionMode(cliValue: info.permissionMode), mode != claudePermissionMode {
