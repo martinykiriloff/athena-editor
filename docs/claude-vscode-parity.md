@@ -1,0 +1,142 @@
+# Claude panel ↔ Claude Code for VS Code: functional parity
+
+The Claude panel must do everything the Claude Code VS Code extension does.
+Visual design may differ; behaviour may not. This is the working list: one row
+per extension feature, its status in Athena, and the CLI control request it
+relies on (Athena drives the same `claude` CLI the extension does).
+
+Source of truth: extension 2.1.311 from Open VSX (`package.json` contributes,
+the webview's user-facing strings, the `subtype` control requests in
+`extension.js`). Every control request named here exists in the installed CLI
+(2.1.336); each is verified live before code is built on it.
+
+Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS Code.
+
+## 1. Reading and copying the conversation
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Select text across paragraphs and messages, ⌘C copies it | ❌ (one paragraph at a time) | — |
+| Copy response button on each reply; `/copy [N]` | ❌ | — |
+| Copy button on code blocks | ❌ | — |
+| Message actions menu (copy, rewind, fork, bookmark, rate) | 🟡 (fork/rewind on user turns) | — |
+| Rate a response: good / bad, with note | ❌ | `message_rated` |
+| Bookmark responses; bookmarks panel beside the conversation | ❌ | transcript read |
+| Export conversation: copy as plain text or save to a file | ❌ | `export_conversation` |
+| Message timestamps, date line when the day changes (setting) | ❌ | — |
+| Focus view: hide tool calls and activity (⌃⌥F, setting) | ❌ | — |
+| Spinner verbs while working; custom verbs (setting) | ❌ | — |
+| Scroll to bottom on send (setting) | 🟡 | — |
+| Thinking blocks, collapsible, token count | 🟡 | — |
+| Compaction: "Compacted chat" marker, compact now from the usage ring | ❌ | `/compact` |
+| Error banners with "Copy error" | 🟡 | — |
+
+## 2. Checkpoints
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Fork conversation / rewind code / both from a message | ✅ | `rewind_files`, `--fork-session` |
+| "What to restore" dialog: code and conversation / conversation / code | 🟡 (three menu items) | same |
+| "Rewind to…" picker listing earlier messages | ❌ | same |
+
+## 3. Composer
+
+| Feature | Status | Relies on |
+|---|---|---|
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter | 🟡 (slash completions only) | `get_skills_dialog` |
+| @-mention project files (respects .gitignore, setting) | 🟡 | — |
+| Attach files, paste images, thumbnails with preview | 🟡 | — |
+| Drop files (Shift while dragging) | ✅ | — |
+| Queue messages while Claude works; remove a queued one | 🟡 | `cancel_async_message` |
+| Ctrl/⌘+Enter to send (setting) | ❌ | — |
+| Selection chip, "Ask Claude to edit…" | ✅ | — |
+| Model list from the CLI, model pill | 🟡 (fixed list) | `initialize` models |
+| Effort level (click or drag) | ❌ | `apply_flag_settings` |
+| Fast mode toggle | ❌ | `apply_flag_settings` |
+| Thinking toggle | ✅ | `set_max_thinking_tokens` |
+| Permission modes incl. **Don't ask** | 🟡 (no Don't ask) | `set_permission_mode` |
+| Output styles picker; build a custom style | ❌ | `reload_output_styles` |
+| Prompt suggestions | ❌ | `set_prompt_suggestions_paused` |
+| Voice dictation | ❌ | claude.ai voice (needs sign-in) |
+| Context usage ring | ✅ | `get_context_usage` |
+| Context usage breakdown by category | ❌ | `get_context_usage` |
+
+## 4. Approvals
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Permission card with the CLI's suggestions ("don't ask again", "allow access to …") | ✅ | `can_use_tool` |
+| Reject with a message | ✅ | — |
+| Questions: several per request as tabs, option previews, "Other" | 🟡 (no tabs, no previews) | AskUserQuestion |
+| Plan review: approve (auto mode / auto-accept / manual), keep planning | ✅ | ExitPlanMode |
+| Plan review: comment on selected plan text | ❌ | deny message |
+| Edit review: side-by-side diff, per-change accept/reject, editable proposal | ✅ | `updatedInput` |
+| Sandbox network-access prompt | ❌ | `can_use_tool` |
+
+## 5. Sessions
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Several conversations at once (tabs) | ❌ | one CLI process each |
+| Session manager: list, search, filter by status, status dots | ❌ | transcripts |
+| Groups: new, rename, delete, add/remove session | ❌ | — |
+| Rename session; generated titles | ❌ | `rename_session`, `generate_session_title` |
+| Mark unread/read; archive, unarchive, auto-archive after N days | ❌ | — |
+| Reopen closed session (⌘⇧T) | ❌ | — |
+| New conversation (⌘N when Claude has focus, setting) | 🟡 (⌘⇧Esc) | — |
+| Resume past conversation | ✅ | `--resume` |
+| Continue after reload (setting) | 🟡 | — |
+| Worktrees: create, start a session in one | ❌ | git |
+| Account & usage: 5-hour and weekly limits | ❌ | `get_usage` |
+
+## 6. Agents and background work
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Agent map: subagent tree, status, open transcript, stop agent | ❌ | `stop_task` |
+| Background tasks: run in background, list, output, stop | ❌ | `background_tasks`, `get_task_output`, `stop_task` |
+| Side question (`/btw`) without interrupting | ❌ | `side_question` |
+
+## 7. Settings served by the CLI
+
+| Dialog | Status | Relies on |
+|---|---|---|
+| Status: version, session, account, model, servers | ❌ | `get_status` |
+| MCP servers: status, enable/disable, reconnect, authenticate, add | ❌ | `mcp_status`, `mcp_toggle`, `mcp_reconnect`, `mcp_authenticate`, `mcp_clear_auth`, `mcp_set_servers` |
+| Permission rules: list, add, remove | ❌ | `list_permission_rules`, `update_settings` |
+| Hooks: list, add, remove | ❌ | `get_hooks_listing`, `update_settings` |
+| Memory: CLAUDE.md files | ❌ | `get_memory_dialog` |
+| Skills and slash commands browser | ❌ | `get_skills_dialog`, `reload_skills` |
+| Sandbox | ❌ | `get_sandbox_dialog` |
+| Plugins and marketplaces | ❌ | `reload_plugins` + `claude plugin` |
+| Send feedback / report a bug | ❌ | `submit_feedback` |
+| Session survey ("How is Claude doing?") | ❌ | `submit_survey_feedback` |
+
+## 8. Editor integration and extension settings
+
+| Feature | Status | Relies on |
+|---|---|---|
+| Shares selection / open file (settings) | ✅ | — |
+| Insert @-mention (⌥K), focus/blur (⌘Esc), open (⌘⇧Esc) | ✅ | — |
+| Focus last message | ❌ | — |
+| Diagnostics for Claude (editor problems) | ❌ | IDE MCP server |
+| Save files before Claude reads/writes them (autosave setting) | ❌ | — |
+| Environment variables, process wrapper (settings) | ❌ | launch |
+| Bypass mode only when allowed (setting) | ❌ | launch |
+| Initial permission mode (setting) | ✅ | — |
+| Open Claude in the terminal | ❌ | — |
+| Show logs; logout / login | ❌ | `claude_authenticate` |
+| Onboarding checklist / walkthrough | ❌ | — |
+| Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |
+| Open in another VS Code window, Claude Desktop; marketplace review prompt; Python env | ➖ | — |
+
+## Order of work
+
+1. Reading and copying (section 1).
+2. Checkpoint dialog and "Rewind to…" (section 2).
+3. `/` command menu, wired to everything below as it lands (section 3).
+4. Sessions and the session manager (section 5).
+5. CLI-served dialogs (section 7) and context breakdown.
+6. Agent map, background tasks, side questions (section 6).
+7. Remaining composer and approval gaps (sections 3–4).
+8. Editor integration (section 8).
