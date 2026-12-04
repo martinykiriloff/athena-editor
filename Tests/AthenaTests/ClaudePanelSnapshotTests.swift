@@ -338,4 +338,10 @@ struct ClaudePanelSnapshotTests {
         state.claudeWorktreeError = "Cannot create worktree: the branch worktree-my-feature is already checked out elsewhere in this repository. Use another name for this worktree."
         try await render(ClaudeWorktreeDialog(), state: state, name: "worktree-dialog", size: CGSize(width: 380, height: 170))
     }
+
+    @Test func onboardingChecklist() async throws {
+        let state = makeState()
+        state.claudeOnboardingCompleted = ["write-code", "auto-accept"]
+        try await render(ClaudePanel(), state: state, name: "onboarding", size: CGSize(width: 380, height: 640))
+    }
 }
