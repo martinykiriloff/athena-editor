@@ -1060,74 +1060,16 @@ struct AssistantTextRow: View {
     let isStreaming: Bool
 
     var body: some View {
-        let blocks = ClaudeMarkdownBlock.parse(text)
-
-        VStack(alignment: .leading, spacing: appState.sf(6)) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(for: block, showsCaret: isStreaming && index == blocks.count - 1)
-            }
-            if isStreaming && blocks.isEmpty {
-                caret
-            }
-        }
-        .font(.system(size: appState.sf(12.5)))
-        .foregroundStyle(.primary)
+        // One native text view per reply: it selects across paragraphs and
+        // code, ⌘C copies, and every code block has a copy button.
+        ClaudeMessageTextView(
+            markdown: text,
+            style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
+            isStreaming: isStreaming
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, appState.sf(12))
         .padding(.vertical, appState.sf(4))
-        .contextMenu {
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-            }
-        }
-    }
-
-    // MARK: Blocks
-
-    @ViewBuilder
-    private func view(for block: ClaudeMarkdownBlock, showsCaret: Bool) -> some View {
-        switch block {
-        case .paragraph(let source):
-            prose(source, showsCaret: showsCaret)
-
-        case .heading(let level, let source):
-            prose(source, showsCaret: showsCaret)
-                .font(.system(size: appState.sf(level <= 1 ? 14.5 : level == 2 ? 13.5 : 12.5), weight: .semibold))
-                .padding(.top, appState.sf(4))
-
-        case .listItem(let marker, let source):
-            HStack(alignment: .firstTextBaseline, spacing: appState.sf(6)) {
-                Text(marker)
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: appState.sf(12), alignment: .trailing)
-                prose(source, showsCaret: showsCaret)
-            }
-
-        case .code(let source):
-            // The caret is omitted inside code: it would read as code.
-            ClaudeCodeBlock(text: source, tint: .primary, lineLimit: 40)
-        }
-    }
-
-    /// The caret marks which paragraph is still being written when a turn
-    /// interleaves prose with tool calls.
-    private func prose(_ source: String, showsCaret: Bool) -> some View {
-        (Text(Self.inline(source)) + (showsCaret ? caretText : Text("")))
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var caretText: Text { Text(" ▍").foregroundColor(.accentColor) }
-    private var caret: some View { caretText }
-
-    /// Inline markdown (bold, italics, code spans, links) within one block.
-    private static func inline(_ source: String) -> AttributedString {
-        (try? AttributedString(
-            markdown: source,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(source)
     }
 }
 

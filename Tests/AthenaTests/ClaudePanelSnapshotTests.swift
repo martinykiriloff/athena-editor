@@ -124,4 +124,30 @@ struct ClaudePanelSnapshotTests {
         state.claudeEditorSelection = ClaudeContextRef(url: URL(fileURLWithPath: "/w/src/Settings.tsx"), lineRange: 12...18, kind: .selection)
         try await render(ClaudePanel(), state: state, name: "composer-extras")
     }
+
+    @Test func assistantReplyIsOneSelectableText() async throws {
+        let state = makeState()
+        let reply = """
+        ## Dark mode
+
+        Add a **toggle** that reads `localStorage` and *remembers* the choice:
+
+        1. Read the stored value.
+        2. Apply the class.
+           - nested point
+
+        ```tsx
+        export function Toggle() {
+          const [on, setOn] = useState(false) // persisted
+          return <button onClick={() => setOn(!on)}>{on ? 'Dark' : 'Light'}</button>
+        }
+        ```
+
+        See [the docs](https://example.com) for more.
+        """
+        let view = ScrollView { AssistantTextRow(text: reply, isStreaming: false) }
+        try await render(view, state: state, name: "assistant-reply", size: CGSize(width: 380, height: 420))
+        let streaming = ScrollView { AssistantTextRow(text: "Working on it", isStreaming: true) }
+        try await render(streaming, state: state, name: "assistant-streaming", size: CGSize(width: 380, height: 80))
+    }
 }

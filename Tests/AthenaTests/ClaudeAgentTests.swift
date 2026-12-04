@@ -5,6 +5,7 @@
 
 import Testing
 import Foundation
+import AppKit
 @testable import Athena
 
 // MARK: - Helpers
@@ -1023,5 +1024,67 @@ struct ClaudeMarkdownBlockTests {
     @Test("Hashes without a space and horizontal rules stay prose")
     func notHeadings() {
         #expect(ClaudeMarkdownBlock.parse("#hashtag\n---") == [.paragraph("#hashtag\n---")])
+    }
+}
+
+// MARK: - Reply as one selectable text
+
+@Suite("Claude reply rich text")
+struct ClaudeRichTextTests {
+
+    private let style = ClaudeRichText.Style(fontSize: 13, theme: .athenaMidnight)
+
+    /// The whole reply is one string, so selecting and copying spans
+    /// paragraphs, list items and code alike; markup characters are gone.
+    @Test func renderedTextIsWhatTheReaderSees() {
+        let rendered = ClaudeRichText.render(
+            "Run **this**:\n\n```bash\nnpm test\n```\n\n- see `README`", style: style
+        )
+        #expect(rendered.text.string == "Run this:\nnpm test\n•\tsee README")
+    }
+
+    /// Each code block knows its text, for its copy button, and its place.
+    @Test func codeBlocksCarryTheirCode() {
+        let rendered = ClaudeRichText.render("a\n```swift\nlet x = 1\nlet y = 2\n```\nb\n```\nls\n```", style: style)
+        #expect(rendered.codeBlocks.map(\.code) == ["let x = 1\nlet y = 2", "ls"])
+        let first = (rendered.text.string as NSString).substring(with: rendered.codeBlocks[0].range)
+        #expect(first == "let x = 1\nlet y = 2")
+    }
+
+    @Test func fenceLanguagesInOrder() {
+        #expect(ClaudeRichText.fenceLanguages("```Swift\nx\n```\n```\ny\n```\n```ts\nz") == ["swift", nil, "ts"])
+        #expect(ClaudeRichText.language(forFence: "bash") == .shell)
+        #expect(ClaudeRichText.language(forFence: "tsx") != nil)
+        #expect(ClaudeRichText.language(forFence: "no-such-language") == nil)
+    }
+
+    /// Links stay clickable; bold keeps the text, changes the font.
+    @Test func inlineMarkupBecomesAttributes() {
+        let rendered = ClaudeRichText.render("[docs](https://example.com) and **bold**", style: style)
+        let text = rendered.text
+        #expect(text.string == "docs and bold")
+        #expect(text.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://example.com"))
+        let bold = text.attribute(.font, at: text.length - 1, effectiveRange: nil) as? NSFont
+        #expect(bold?.fontDescriptor.symbolicTraits.contains(.bold) == true)
+    }
+
+    /// Selecting across a paragraph and a code block copies both as text.
+    @Test @MainActor func copiesASelectionAcrossBlocks() {
+        let rendered = ClaudeRichText.render("Run this:\n```\nnpm test\n```\nDone.", style: style)
+        let view = MessageTextView(usingTextLayoutManager: false)
+        view.textStorage?.setAttributedString(rendered.text)
+        view.selectedRange = NSRange(location: 4, length: 12)   // "this:\nnpm te"
+        let board = NSPasteboard(name: .init("athena-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        // What ⌘C (copy:) writes: the view's own types, plain text among them.
+        #expect(view.writeSelection(to: board, types: view.writablePasteboardTypes))
+        #expect(board.string(forType: .string) == "this:\nnpm te")
+    }
+
+    /// A streaming reply shows the caret after the text.
+    @Test func streamingShowsTheCaret() {
+        #expect(ClaudeRichText.render("Hi", style: style, caret: true).text.string == "Hi ▍")
+        #expect(ClaudeRichText.render("", style: style, caret: true).text.string == "▍")
     }
 }
