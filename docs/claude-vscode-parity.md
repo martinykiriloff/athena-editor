@@ -72,7 +72,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Plan review: approve (auto mode / auto-accept / manual), keep planning | ✅ | ExitPlanMode |
 | Plan review: comment on selected plan text; comments sent with approval or keep planning | ✅ | `userFeedback`/`userComments`, deny message |
 | Edit review: side-by-side diff, per-change accept/reject, editable proposal | ✅ | `updatedInput` |
-| Sandbox network-access prompt | ❌ | `can_use_tool` |
+| Sandbox network-access prompt | ✅ ("Network Access <host>", "Allow network connection to this host?" — shape from the extension's code; a live prompt wasn't triggered: a sandboxed `curl` in a probe project ran without one) | `can_use_tool` SandboxNetworkAccess |
 
 ## 5. Sessions
 

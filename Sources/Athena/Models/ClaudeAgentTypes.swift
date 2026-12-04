@@ -393,6 +393,7 @@ extension ClaudeToolCall {
         case "TodoWrite": return "Update plan"
         case "AskUserQuestion": return "Question"
         case "ExitPlanMode":    return "Plan"
+        case "SandboxNetworkAccess": return "Network Access"
         default:
             guard name.hasPrefix("mcp__") else { return name }
             // mcp__server__tool → "tool (server)"
@@ -420,6 +421,8 @@ extension ClaudeToolCall {
             return input["url"]?.stringValue ?? ""
         case "WebSearch":
             return input["query"]?.stringValue ?? ""
+        case "SandboxNetworkAccess":
+            return input["host"]?.stringValue ?? ""
         case "Task", "Agent":
             return input["description"]?.stringValue ?? input["subagent_type"]?.stringValue ?? ""
         case "Skill":

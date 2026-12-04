@@ -368,7 +368,7 @@ struct ClaudePermissionCard: View {
                 Image(systemName: "hand.raised.fill")
                     .font(.system(size: appState.sf(11)))
                     .foregroundStyle(.orange)
-                Text("Allow \(request.displayName)?")
+                Text(Self.question(for: request))
                     .font(.system(size: appState.sf(12), weight: .semibold))
                 Spacer()
             }
@@ -397,6 +397,14 @@ struct ClaudePermissionCard: View {
         )
         .padding(.horizontal, appState.sf(10))
         .padding(.vertical, appState.sf(4))
+    }
+
+    /// The prompt's question — the extension's own wording where it has one.
+    static func question(for request: ClaudePermissionRequest) -> String {
+        switch request.toolName {
+        case "SandboxNetworkAccess": return "Allow network connection to this host?"
+        default:                     return "Allow \(request.displayName)?"
+        }
     }
 
     // MARK: Preview of what is being approved

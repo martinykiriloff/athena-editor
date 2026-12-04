@@ -309,3 +309,19 @@ struct ClaudeMentionFilesTests {
         #expect(all.contains("dist/bundle.js") && all.contains("dist/"))
     }
 }
+
+@Suite("Claude sandbox network prompt")
+struct ClaudeSandboxNetworkPromptTests {
+
+    /// The shape the extension renders: tool SandboxNetworkAccess, input.host.
+    @Test func asksAboutTheHost() throws {
+        var decoder = ClaudeStreamDecoder()
+        let events = decoder.decode(line: #"{"type":"control_request","request_id":"n1","request":{"subtype":"can_use_tool","tool_name":"SandboxNetworkAccess","display_name":"SandboxNetworkAccess","input":{"host":"registry.npmjs.org"},"tool_use_id":"toolu_n1"}}"#)
+        guard case .permissionRequest(let request) = try #require(events.first) else {
+            Issue.record("not a permission request"); return
+        }
+        #expect(ClaudePermissionCard.question(for: request) == "Allow network connection to this host?")
+        #expect(request.previewCall.displayName == "Network Access")
+        #expect(request.previewCall.summary == "registry.npmjs.org")
+    }
+}
