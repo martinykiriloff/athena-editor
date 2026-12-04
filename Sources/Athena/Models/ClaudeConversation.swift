@@ -17,6 +17,11 @@ final class ClaudeConversation: Identifiable {
     var hasUnseenCompletion: Bool = false
     /// What was typed in this tab's composer but not sent.
     var unsentText: String = ""
+    /// Subagents and background tasks, oldest first.
+    var claudeAgentTasks: [ClaudeAgentTask] = []
+    /// The side-question thread (/btw) and whether it's shown.
+    var claudeSideThread: [ClaudeSideExchange] = []
+    var claudeSideQuestionOpen: Bool = false
 
     init(service: ClaudeAgentService = ClaudeAgentService()) {
         self.service = service

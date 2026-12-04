@@ -46,6 +46,21 @@ struct ClaudeToolRow: View {
     // MARK: Header
 
     private var header: some View {
+        HStack(spacing: 0) {
+            headerButton
+            // A long Bash command or agent can be moved out of the way.
+            if call.status == .running && ["Bash", "Task", "Agent"].contains(call.name) {
+                Button("Run in background") { appState.runClaudeCallInBackground(call.id) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: appState.sf(9.5)))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.trailing, appState.sf(8))
+                    .help("Keep it running while Claude goes on")
+            }
+        }
+    }
+
+    private var headerButton: some View {
         Button {
             isExpanded.toggle()
         } label: {

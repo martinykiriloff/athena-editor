@@ -34,7 +34,7 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case mcpServer(String)
     case generalConfig, focusView
     case helpDocs
-    case feedback
+    case feedback, sideQuestion
 }
 
 struct ClaudeMenuItem: Identifiable, Sendable, Equatable {
@@ -103,6 +103,7 @@ enum ClaudeCommandMenu {
             action(.settings, "General config…", "Open Claude Code Extension configuration", .generalConfig),
             action(.settings, "Focus view", "Show only your prompts and Claude's responses", .focusView, isOn: focusViewOn),
 
+            action(.slashCommands, "/btw", "Ask a quick side question without interrupting the main conversation", .sideQuestion),
             action(.slashCommands, "/feedback", "Send feedback to Anthropic or report a bug", .feedback),
 
             action(.support, "View help docs", "Open help documentation", .helpDocs),
@@ -122,7 +123,7 @@ enum ClaudeCommandMenu {
                            detail: "Open MCP server details", kind: .action(.mcpServer(name)))
         }
         // The CLI's own commands, except those the panel answers itself.
-        let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind"]
+        let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind", "btw"]
         items += cliCommands.filter { !local.contains($0.name) }.map { command in
             ClaudeMenuItem(id: "command:\(command.name)", section: .slashCommands, label: command.trigger,
                            detail: command.description, kind: .command(command))

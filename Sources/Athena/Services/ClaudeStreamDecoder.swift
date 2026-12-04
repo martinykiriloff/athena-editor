@@ -34,6 +34,8 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     case userMessageAcknowledged(uuid: String, text: String)
     /// A main-loop assistant message was stored under `uuid` — the point a
     /// fork of the following turn resumes at.
+    /// task_started / task_progress / task_notification / background_tasks_changed.
+    case taskFrame(subtype: String, frame: JSONValue)
     case assistantMessageStored(uuid: String)
     /// A finished main-loop text block's transcript uuid, keyed like its
     /// streamed text so the row it built can carry it.
@@ -97,6 +99,9 @@ struct ClaudeStreamDecoder: Sendable {
         switch message["subtype"]?.stringValue {
         case "init":
             return [.sessionInit(Self.sessionInfo(from: message))]
+
+        case "task_started", "task_progress", "task_notification", "background_tasks_changed":
+            return [.taskFrame(subtype: message["subtype"]?.stringValue ?? "", frame: message)]
 
         case "status":
             // `status: null` ends the previous one (compaction finished).

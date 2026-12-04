@@ -35,6 +35,9 @@ struct ClaudePanel: View {
                 }
                 timeline
             }
+            if appState.claudeSideQuestionOpen {
+                ClaudeSideQuestionPane()
+            }
             composer
         }
         .sheet(isPresented: Binding(
@@ -72,6 +75,12 @@ struct ClaudePanel: View {
             set: { appState.claudePermissionsDialogOpen = $0 }
         )) {
             ClaudePermissionsDialog().environment(appState)
+        }
+        .sheet(isPresented: Binding(
+            get: { appState.claudeAgentMapOpen },
+            set: { appState.claudeAgentMapOpen = $0 }
+        )) {
+            ClaudeAgentMap().environment(appState)
         }
         .sheet(isPresented: Binding(
             get: { appState.claudeMCPDialogOpen },
@@ -673,6 +682,9 @@ struct ClaudePanel: View {
 
             Spacer(minLength: appState.sf(4))
 
+            if !appState.claudeAgentTasks.isEmpty {
+                ClaudeAgentPill()
+            }
             if let usage = appState.claudeContextUsage {
                 ContextUsageRing(usage: usage)
             }

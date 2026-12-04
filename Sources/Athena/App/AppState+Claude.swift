@@ -138,6 +138,9 @@ extension AppState {
         claudeFeedbackFormOpen = false
         claudeExpandedFolds = []
         claudeCLIStatus = nil
+        claudeAgentTasks = []
+        claudeSideThread = []
+        claudeSideQuestionOpen = false
     }
 
     /// The conversation to resume when a message arrives with no process
@@ -449,6 +452,10 @@ extension AppState {
             return true
         case "/new":
             openClaudeConversationTab()
+            return true
+        case "/btw":
+            claudeSideQuestionOpen = true
+            if !argument.isEmpty { askClaudeSideQuestion(argument) }
             return true
         case "/rewind":
             claudeRewindPickerOpen = true
@@ -957,6 +964,9 @@ extension AppState {
             guard let index = claudeTimeline.firstIndex(where: { $0.id == itemId }) else { return }
             claudeTimeline[index].messageUuid = uuid
             claudeTimeline[index].forkPointUuid = claudeLastAssistantUuid
+
+        case .taskFrame(let subtype, let frame):
+            ClaudeAgentTasks.apply(subtype, frame, to: &claudeAgentTasks)
 
         case .assistantMessageStored(let uuid):
             claudeLastAssistantUuid = uuid

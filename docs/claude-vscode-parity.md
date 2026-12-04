@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Sandbox, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Sandbox, Plugins, Claude in Chrome, Remote Control) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -94,9 +94,9 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| Agent map: subagent tree, status, open transcript, stop agent | ❌ | `stop_task` |
-| Background tasks: run in background, list, output, stop | ❌ | `background_tasks`, `get_task_output`, `stop_task` |
-| Side question (`/btw`) without interrupting | ❌ | `side_question` |
+| Agent map: agents and tasks, status, usage, recent tools, summary, output, stop agent | ✅ (flat list, no parent tree; output via get_task_output, not the full transcript) | `task_*` frames, `stop_task`, `get_task_output` |
+| Background tasks: run in background, list, output, stop | ✅ | `background_tasks`, `get_task_output`, `stop_task` |
+| Side question (`/btw`) without interrupting, with its own thread | ✅ | `side_question` |
 
 ## 7. Settings served by the CLI
 

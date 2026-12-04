@@ -340,4 +340,22 @@ struct ClaudePanelFlowTests {
         #expect(reply(second).uppercased().contains("BANANA") && !reply(second).uppercased().contains("APPLE"))
         #expect(first.claudeLastSessionId != second.claudeLastSessionId)
     }
+
+    /// /btw gets an answer from the CLI and leaves the conversation alone.
+    @Test func sideQuestionAnswers() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.sendClaudeMessage("Reply with just OK.")
+        try await waitFor("the first turn") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        let before = state.claudeTimeline.count
+        state.sendClaudeMessage("/btw What is 6 times 7? Reply with just the number.")
+        try await waitFor("the side answer") { state.claudeSideThread.first?.isPending == false }
+        let exchange = try #require(state.claudeSideThread.first)
+        #expect(exchange.answer?.contains("42") == true, "got \(exchange.answer ?? exchange.error ?? "nothing")")
+        #expect(state.claudeTimeline.count == before)
+    }
 }

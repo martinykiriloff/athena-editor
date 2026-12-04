@@ -271,4 +271,22 @@ struct ClaudePanelSnapshotTests {
         state.claudeSessionManagerOpen = true
         try await render(ClaudePanel(), state: state, name: "session-manager", size: CGSize(width: 380, height: 420))
     }
+
+    @Test func agentsAndSideQuestion() async throws {
+        let state = makeState()
+        func frame(_ text: String) -> JSONValue { try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+        var tasks: [ClaudeAgentTask] = []
+        ClaudeAgentTasks.apply("task_started", frame(#"{"task_id":"t1","task_type":"local_agent","description":"Explore the checkout code","subagent_type":"Explore"}"#), to: &tasks)
+        ClaudeAgentTasks.apply("task_progress", frame(#"{"task_id":"t1","usage":{"total_tokens":12345,"tool_uses":8,"duration_ms":62000},"last_tool_name":"Grep"}"#), to: &tasks)
+        ClaudeAgentTasks.apply("background_tasks_changed", frame(#"{"tasks":[{"task_id":"b1","task_type":"local_bash","description":"npm run dev"}]}"#), to: &tasks)
+        state.claudeAgentTasks = tasks
+        state.claudeTimeline = [.init(id: "u1", kind: .user(text: "Why does checkout fail?", attachments: [], contexts: []))]
+        state.claudeIsStreaming = true
+        var exchange = ClaudeSideExchange(question: "What does `cartTotal` return?")
+        exchange.answer = "The **pre-discount** total, in cents."
+        state.claudeSideThread = [exchange]
+        state.claudeSideQuestionOpen = true
+        try await render(ClaudePanel(), state: state, name: "side-question", size: CGSize(width: 380, height: 460))
+        try await render(ClaudeAgentMap(), state: state, name: "agent-map", size: CGSize(width: 520, height: 480))
+    }
 }

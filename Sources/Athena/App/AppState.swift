@@ -342,6 +342,20 @@ final class AppState {
     // MARK: Per-conversation state (the conversation in `claudeTarget`)
 
     var claudeAgentService: ClaudeAgentService { claudeTarget.service }
+    var claudeAgentTasks: [ClaudeAgentTask] {
+        get { claudeTarget.claudeAgentTasks }
+        set { claudeTarget.claudeAgentTasks = newValue }
+    }
+    var claudeSideThread: [ClaudeSideExchange] {
+        get { claudeTarget.claudeSideThread }
+        set { claudeTarget.claudeSideThread = newValue }
+    }
+    var claudeSideQuestionOpen: Bool {
+        get { claudeTarget.claudeSideQuestionOpen }
+        set { claudeTarget.claudeSideQuestionOpen = newValue }
+    }
+    /// The agent map, when open.
+    var claudeAgentMapOpen: Bool = false
     var claudeTimeline: [ClaudeTimelineItem] {
         get { claudeTarget.claudeTimeline }
         set { claudeTarget.claudeTimeline = newValue }

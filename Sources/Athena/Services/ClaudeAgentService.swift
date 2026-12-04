@@ -315,6 +315,34 @@ actor ClaudeAgentService {
         _ = try await request(subtype: "rename_session", fields: ["title": title, "source": "host", "session_id": sessionId])
     }
 
+    // MARK: - Agents, background tasks, side questions
+
+    /// A quick question that doesn't interrupt the conversation.
+    /// `history` is the side thread so far.
+    func sideQuestion(_ question: String, history: [(question: String, response: String)]) async throws -> String? {
+        var fields: [String: Any] = ["question": question]
+        if !history.isEmpty {
+            fields["history"] = history.map { ["question": $0.question, "response": $0.response] }
+        }
+        let response = try await request(subtype: "side_question", fields: fields)
+        if let error = response["error"]?.stringValue { throw ClaudeAgentError.requestFailed(error) }
+        return response["response"]?.stringValue
+    }
+
+    /// "Run in background" for a running call; false when it couldn't move.
+    func runInBackground(toolUseId: String) async throws -> Bool {
+        try await request(subtype: "background_tasks", fields: ["tool_use_id": toolUseId])["backgrounded"]?.boolValue ?? true
+    }
+
+    func stopTask(_ taskId: String) async throws {
+        _ = try await request(subtype: "stop_task", fields: ["task_id": taskId])
+    }
+
+    func taskOutput(_ taskId: String) async throws -> (output: String, truncated: Bool) {
+        let response = try await request(subtype: "get_task_output", fields: ["task_id": taskId])
+        return (response["output"]?.stringValue ?? "", response["truncated"]?.boolValue ?? false)
+    }
+
     // MARK: - Customize dialogs
 
     func hooksListing() async throws -> ClaudeHooksListing {

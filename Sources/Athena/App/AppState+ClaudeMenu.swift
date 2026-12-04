@@ -48,6 +48,7 @@ extension AppState {
         case .effort:               cycleClaudeEffort()
         case .fastMode:             sendClaudeMessage("/fast")
         case .feedback:             openClaudeFeedbackForm()
+        case .sideQuestion:         claudeSideQuestionOpen = true
         case .attachFile, .mentionFile, .switchModel, .resumeConversation, .generalConfig:
             return false
         }

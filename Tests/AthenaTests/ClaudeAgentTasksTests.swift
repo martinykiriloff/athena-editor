@@ -1,0 +1,74 @@
+// ClaudeAgentTasksTests.swift
+// Athena — subagents and background tasks from the CLI's task frames;
+// side questions.
+// Swift 6, strict concurrency.
+
+import Testing
+import Foundation
+@testable import Athena
+
+@Suite("Claude agents and side questions")
+@MainActor
+struct ClaudeAgentTasksTests {
+
+    private func frame(_ text: String) -> JSONValue {
+        try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+    }
+
+    @Test func taskLifecycle() {
+        var tasks: [ClaudeAgentTask] = []
+        ClaudeAgentTasks.apply("task_started", frame(#"{"task_id":"t1","task_type":"local_agent","tool_use_id":"toolu_1","description":"Explore the cart","subagent_type":"Explore","is_backgrounded":false}"#), to: &tasks)
+        #expect(tasks.first?.description == "Explore the cart")
+        #expect(tasks.first?.isAgent == true)
+
+        ClaudeAgentTasks.apply("task_progress", frame(#"{"task_id":"t1","usage":{"total_tokens":12345,"tool_uses":8,"duration_ms":62000},"last_tool_name":"Grep"}"#), to: &tasks)
+        ClaudeAgentTasks.apply("task_progress", frame(#"{"task_id":"t1","usage":{"total_tokens":13000,"tool_uses":9,"duration_ms":63000},"last_tool_name":"Read"}"#), to: &tasks)
+        #expect(tasks[0].recentTools == ["Grep", "Read"])
+        #expect(tasks[0].usageLine == "13.0k tokens · 9 tool uses · 1m 3s")
+
+        ClaudeAgentTasks.apply("task_notification", frame(#"{"task_id":"t1","status":"completed","summary":"The total is computed before the discount."}"#), to: &tasks)
+        #expect(!tasks[0].isRunning)
+        #expect(tasks[0].summary == "The total is computed before the discount.")
+    }
+
+    @Test func backgroundTasksComeAndGo() {
+        var tasks: [ClaudeAgentTask] = []
+        ClaudeAgentTasks.apply("background_tasks_changed", frame(#"{"tasks":[{"task_id":"b1","task_type":"local_bash","description":"npm run dev"}]}"#), to: &tasks)
+        #expect(tasks.map(\.description) == ["npm run dev"])
+        #expect(tasks[0].isBackgrounded && tasks[0].isRunning)
+        ClaudeAgentTasks.apply("background_tasks_changed", frame(#"{"tasks":[]}"#), to: &tasks)
+        #expect(!tasks[0].isRunning, "no longer listed: it ended")
+    }
+
+    @Test func pillDot() {
+        var running = ClaudeAgentTask(id: "a", type: "local_agent", toolUseId: nil, description: "x", subagentType: nil,
+                                      isBackgrounded: false, startedAt: .now)
+        #expect(ClaudeAgentTasks.dot([running], permissionPending: true) == .waiting)
+        #expect(ClaudeAgentTasks.dot([running], permissionPending: false) == .running)
+        running.status = "failed"
+        #expect(ClaudeAgentTasks.dot([running], permissionPending: false) == .failed)
+    }
+
+    @Test func decoderPassesTaskFrames() {
+        var decoder = ClaudeStreamDecoder()
+        let events = decoder.decode(line: #"{"type":"system","subtype":"task_started","task_id":"t1","task_type":"local_agent"}"#)
+        guard case .taskFrame(let subtype, _) = events.first else { Issue.record("no task frame"); return }
+        #expect(subtype == "task_started")
+    }
+
+    /// /btw with no session running says so in the side thread.
+    @Test func sideQuestionWithoutASession() async {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.sendClaudeMessage("/btw what is 2+2?")
+        #expect(state.claudeSideQuestionOpen)
+        #expect(state.claudeSideThread.first?.question == "what is 2+2?")
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while state.claudeSideThread.first?.isPending == true, clock.now < deadline {
+            try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(20)))
+        }
+        #expect(state.claudeSideThread.first?.error != nil)
+        #expect(state.claudeTimeline.isEmpty, "a side question never enters the conversation")
+    }
+}
