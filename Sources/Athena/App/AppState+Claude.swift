@@ -30,7 +30,9 @@ extension AppState {
             permissionMode: claudePermissionMode,
             resumeSessionId: sessionId,
             forkSession: forkPoint != nil,
-            resumeAtMessageId: forkPoint
+            resumeAtMessageId: forkPoint,
+            // The panel answers every hook_callback (AppState+ClaudeIDEHooks).
+            registerIDEHooks: true
         )
         let thinkingEnabled = claudeThinkingEnabled
 
@@ -964,6 +966,9 @@ extension AppState {
             guard let index = claudeTimeline.firstIndex(where: { $0.id == itemId }) else { return }
             claudeTimeline[index].messageUuid = uuid
             claudeTimeline[index].forkPointUuid = claudeLastAssistantUuid
+
+        case .hookCallback(let requestId, let callbackId, let input):
+            handleClaudeHook(requestId: requestId, callbackId: callbackId, input: input)
 
         case .taskFrame(let subtype, let frame):
             ClaudeAgentTasks.apply(subtype, frame, to: &claudeAgentTasks)

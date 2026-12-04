@@ -22,6 +22,8 @@ final class ClaudeConversation: Identifiable {
     /// The side-question thread (/btw) and whether it's shown.
     var claudeSideThread: [ClaudeSideExchange] = []
     var claudeSideQuestionOpen: Bool = false
+    /// Diagnostics of a file just before Claude edits it, by path.
+    @ObservationIgnored var claudeDiagnosticsBaseline: [String: [Diagnostic]] = [:]
 
     init(service: ClaudeAgentService = ClaudeAgentService()) {
         self.service = service

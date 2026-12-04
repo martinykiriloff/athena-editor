@@ -561,6 +561,10 @@ struct SettingsView: View {
                     Text(appState.claudeArchiveInactiveDays == 0 ? "Never" : "\(appState.claudeArchiveInactiveDays)")
                 }
             }
+            SettingRow("Autosave Before Claude Reads or Writes") {
+                Toggle("Autosave Before Claude Reads or Writes", isOn: Bindable(appState).claudeAutosaveEnabled)
+                    .onChange(of: appState.claudeAutosaveEnabled) { _, v in appState.persistSetting(v, for: "claudeAutosave") }
+            }
             SettingRow("Show Message Timestamps") {
                 Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
                     .onChange(of: appState.claudeShowMessageTimestamps) { _, v in
@@ -982,6 +986,7 @@ enum SettingsIndex {
         title: "Claude Code",
         labels: ["Share Selection with Claude", "Share Open File with Claude", "Initial Permission Mode",
                  "Allow Bypass Permissions Mode", "Archive Inactive Sessions (days)",
+                 "Autosave Before Claude Reads or Writes",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
                  "Use Only My Spinner Verbs"])
 

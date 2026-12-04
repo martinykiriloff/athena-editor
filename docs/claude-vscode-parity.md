@@ -120,8 +120,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Shares selection / open file (settings) | ✅ | — |
 | Insert @-mention (⌥K), focus/blur (⌘Esc), open (⌘⇧Esc) | ✅ | — |
 | Focus last message | ❌ | — |
-| Diagnostics for Claude (editor problems) | ❌ | IDE MCP server |
-| Save files before Claude reads/writes them (autosave setting) | ❌ | — |
+| Diagnostics for Claude: new problems after each edit reported back | ✅ (as the extension's PostToolUse hook; the getDiagnostics MCP tool not yet) | `hook_callback` |
+| Save files before Claude reads/writes them (autosave setting) | ✅ | `hook_callback` (PreToolUse) |
 | Environment variables, process wrapper (settings) | ❌ | launch |
 | Bypass mode only when allowed (setting) | ✅ | — |
 | Initial permission mode (setting) | ✅ | — |

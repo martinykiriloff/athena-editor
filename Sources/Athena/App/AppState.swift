@@ -354,6 +354,8 @@ final class AppState {
         get { claudeTarget.claudeSideQuestionOpen }
         set { claudeTarget.claudeSideQuestionOpen = newValue }
     }
+    /// Save an open file before Claude reads or writes it (VS Code's `autosave`).
+    var claudeAutosaveEnabled: Bool = true
     /// The agent map, when open.
     var claudeAgentMapOpen: Bool = false
     var claudeTimeline: [ClaudeTimelineItem] {
@@ -1491,6 +1493,7 @@ final class AppState {
         async let csmt = settingsService.value(for: "claudeShowMessageTimestamps", default: true)
         async let cabp = settingsService.value(for: "claudeAllowBypassPermissions", default: false)
         async let caid = settingsService.value(for: "claudeArchiveInactiveDays", default: 14)
+        async let cas2 = settingsService.value(for: "claudeAutosave", default: true)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1526,6 +1529,7 @@ final class AppState {
         claudeShowMessageTimestamps = await csmt
         claudeAllowBypassPermissions = await cabp
         claudeArchiveInactiveDays = await caid
+        claudeAutosaveEnabled = await cas2
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr
@@ -1770,7 +1774,7 @@ final class AppState {
     /// tab directly rather than "whichever tab is focused" — those can
     /// differ for a moment if focus moves to another pane while an
     /// auto-save for the previous edit is still in flight.
-    private func saveTab(id: UUID, in side: EditorGroupSide) async {
+    func saveTab(id: UUID, in side: EditorGroupSide) async {
         var groupTabs = tabs(in: side)
         guard let index = groupTabs.firstIndex(where: { $0.id == id }),
               let url = groupTabs[index].fileURL

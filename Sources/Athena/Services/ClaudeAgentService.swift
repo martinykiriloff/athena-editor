@@ -22,6 +22,10 @@ struct ClaudeAgentConfig: Sendable {
     /// With `resumeSessionId`: drop everything after this message
     /// (`--resume-session-at`) — the fork point of "fork from here".
     var resumeAtMessageId: String?
+    /// Register the editor hooks (autosave, diagnostics). Only a session
+    /// whose events someone answers may: the CLI waits for each
+    /// `hook_callback` reply.
+    var registerIDEHooks: Bool = false
 }
 
 // MARK: - Errors
@@ -157,7 +161,8 @@ actor ClaudeAgentService {
 
         // The SDK handshake: the CLI answers with the live command catalogue
         // (skills, plugins, project commands) for this machine.
-        sendControlRequest(subtype: "initialize", fields: [:], requestId: "initialize")
+        sendControlRequest(subtype: "initialize", fields: config.registerIDEHooks ? ["hooks": Self.ideHooks] : [:],
+                           requestId: "initialize")
 
         return events
     }
@@ -233,6 +238,33 @@ actor ClaudeAgentService {
                 "request_id": request.id,
                 "response": payload,
             ],
+        ])
+    }
+
+    /// The extension's IDE hooks: remember diagnostics before an edit, save
+    /// an open file before Claude reads or writes it, report new diagnostics
+    /// after an edit. Each fires a `hook_callback` the panel answers.
+    static var ideHooks: [String: Any] { [
+        "PreToolUse": [
+            ["matcher": "Edit|Write|MultiEdit", "hookCallbackIds": [IDEHook.baseline]],
+            ["matcher": "Edit|Write|Read", "hookCallbackIds": [IDEHook.autosave]],
+        ],
+        "PostToolUse": [
+            ["matcher": "Edit|Write|MultiEdit", "hookCallbackIds": [IDEHook.diagnostics]],
+        ],
+    ] }
+
+    enum IDEHook {
+        static let baseline = "athena_diagnostics_baseline"
+        static let autosave = "athena_autosave"
+        static let diagnostics = "athena_diagnostics"
+    }
+
+    /// Answers a `hook_callback`.
+    func respondToHook(_ requestId: String, output: JSONValue) {
+        write([
+            "type": "control_response",
+            "response": ["subtype": "success", "request_id": requestId, "response": output.foundationObject],
         ])
     }
 

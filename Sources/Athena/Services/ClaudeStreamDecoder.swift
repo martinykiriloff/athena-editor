@@ -36,6 +36,8 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     /// fork of the following turn resumes at.
     /// task_started / task_progress / task_notification / background_tasks_changed.
     case taskFrame(subtype: String, frame: JSONValue)
+    /// A hook Athena registered fired (`hook_callback`); it waits for a reply.
+    case hookCallback(requestId: String, callbackId: String, input: JSONValue)
     case assistantMessageStored(uuid: String)
     /// A finished main-loop text block's transcript uuid, keyed like its
     /// streamed text so the row it built can carry it.
@@ -305,6 +307,12 @@ struct ClaudeStreamDecoder: Sendable {
     // MARK: control protocol
 
     private func decodeControlRequest(_ message: JSONValue) -> [ClaudeAgentEvent] {
+        if let requestId = message["request_id"]?.stringValue,
+           message["request"]?["subtype"]?.stringValue == "hook_callback",
+           let callbackId = message["request"]?["callback_id"]?.stringValue {
+            return [.hookCallback(requestId: requestId, callbackId: callbackId,
+                                  input: message["request"]?["input"] ?? .object([:]))]
+        }
         guard let requestId = message["request_id"]?.stringValue,
               let request = message["request"],
               request["subtype"]?.stringValue == "can_use_tool"

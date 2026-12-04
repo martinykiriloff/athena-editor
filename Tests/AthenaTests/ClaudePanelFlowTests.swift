@@ -358,4 +358,26 @@ struct ClaudePanelFlowTests {
         #expect(exchange.answer?.contains("42") == true, "got \(exchange.answer ?? exchange.error ?? "nothing")")
         #expect(state.claudeTimeline.count == before)
     }
+
+    /// The autosave hook end to end: Claude reads a file that has unsaved
+    /// edits in the editor and sees the edits.
+    @Test func claudeReadsWhatTheEditorShows() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let file = dir.appending(path: "a.txt")
+        await state.openFile(file)
+        let index = try #require(state.openTabs.firstIndex { $0.fileURL == file })
+        state.openTabs[index].content = "MANGO\n"
+        state.openTabs[index].isDirty = true
+        state.claudePermissionMode = .acceptEdits
+
+        state.sendClaudeMessage("Use the Read tool on a.txt and reply with just its contents.")
+        try await waitFor("the reply") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        #expect(lastAssistantText(state).uppercased().contains("MANGO"), "got: \(lastAssistantText(state))")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "MANGO\n")
+    }
 }
