@@ -261,11 +261,13 @@ struct InlineSuggestionDriverRuntimeTests {
         try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(ms)))
     }
 
-    /// Waits (up to 3 s — the first window in a process is slow to come
-    /// up) until `condition` holds.
+    /// Waits until `condition` holds, up to 10 s: the first window in a
+    /// process is slow to come up, and the full suite runs hundreds of
+    /// main-actor tests alongside this one. It returns as soon as the
+    /// condition holds, so the limit only matters when something is wrong.
     private func waitFor(_ condition: () -> Bool) async {
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(3))
+        let deadline = clock.now.advanced(by: .seconds(10))
         while !condition(), clock.now < deadline {
             try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(20)))
         }
