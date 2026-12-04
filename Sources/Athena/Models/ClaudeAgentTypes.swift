@@ -1170,3 +1170,67 @@ struct ClaudeMCPServerDraft: Sendable, Equatable {
         return nil
     }
 }
+
+// MARK: - Permission rules
+
+/// `list_permission_rules`: every rule in effect, and where it lives.
+struct ClaudePermissionRules: Sendable, Equatable {
+    struct Rule: Identifiable, Sendable, Equatable {
+        /// allow, ask or deny.
+        let behavior: String
+        /// userSettings, projectSettings, localSettings, policySettings,
+        /// cliArg, session…
+        let source: String
+        let rule: String
+        /// "The Bash command " + emphasis, when the CLI describes it.
+        let prefix: String?
+        let emphasis: String?
+        /// "persistent" when it can be removed here.
+        let editability: String
+        var id: String { "\(behavior)|\(source)|\(rule)" }
+
+        var isEditable: Bool { editability == "persistent" }
+
+        /// The extension's words for where a rule lives and why it can't
+        /// be removed here.
+        var sourceLabel: String {
+            switch source {
+            case "userSettings":    return "User"
+            case "projectSettings": return "Project"
+            case "localSettings":   return "Local"
+            case "policySettings":  return "Managed"
+            case "flagSettings":    return "Flag"
+            case "cliArg":          return "Startup"
+            case "session":         return "Session"
+            default:                return source
+            }
+        }
+
+        var readOnlyReason: String? {
+            guard !isEditable else { return nil }
+            switch source {
+            case "policySettings":  return "Managed by enterprise settings."
+            case "flagSettings", "cliArg": return "From a settings file given at startup."
+            case "session":         return "Not saved in a settings file."
+            default:                return "Read-only."
+            }
+        }
+    }
+
+    let rules: [Rule]
+    let workspaceDirectories: [String]
+    let managedOnly: Bool
+
+    init(json: JSONValue) {
+        let state = json["state"] ?? json
+        rules = (state["rules"]?.arrayValue ?? []).compactMap { rule in
+            guard let behavior = rule["behavior"]?.stringValue, let text = rule["rule"]?.stringValue else { return nil }
+            return Rule(behavior: behavior, source: rule["source"]?.stringValue ?? "",
+                        rule: text, prefix: rule["description"]?["prefix"]?.stringValue,
+                        emphasis: rule["description"]?["emphasis"]?.stringValue,
+                        editability: rule["editability"]?.stringValue ?? "readonly")
+        }
+        workspaceDirectories = (state["workspaceDirectories"]?.arrayValue ?? []).compactMap(\.stringValue)
+        managedOnly = state["managedOnly"]?.boolValue ?? false
+    }
+}

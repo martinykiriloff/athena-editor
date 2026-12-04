@@ -437,6 +437,10 @@ final class AppState {
     var claudeMCPBusy: [String: String] = [:]
     var claudeMCPAwaitingAuth: String?
     var claudeMCPError: String?
+    /// The permission rules dialog.
+    var claudePermissionsDialogOpen: Bool = false
+    var claudePermissionRules: ClaudePermissionRules?
+    var claudePermissionsError: String?
     /// Runs one-shot `claude …` commands (`mcp add` / `mcp remove`).
     @ObservationIgnored var claudeCLICommandService = ClaudeCLICommandService()
     /// The signed-in account, from `initialize` (Account & usage).

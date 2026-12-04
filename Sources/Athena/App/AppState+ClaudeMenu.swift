@@ -39,6 +39,7 @@ extension AppState {
         case .status:               claudeInfoDialog = .status
         case .outputStyles:         claudeOutputStylePickerOpen = true
         case .mcpServers:           openClaudeMCPDialog()
+        case .permissions:          openClaudePermissionsDialog()
         case .mcpServer(let name):  openClaudeMCPDialog(focusing: name)
         case .accountUsage:         claudeInfoDialog = .accountUsage
         case .effort:               cycleClaudeEffort()

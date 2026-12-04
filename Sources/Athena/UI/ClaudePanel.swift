@@ -55,6 +55,12 @@ struct ClaudePanel: View {
             ClaudeInfoDialogHost(dialog: dialog).environment(appState)
         }
         .sheet(isPresented: Binding(
+            get: { appState.claudePermissionsDialogOpen },
+            set: { appState.claudePermissionsDialogOpen = $0 }
+        )) {
+            ClaudePermissionsDialog().environment(appState)
+        }
+        .sheet(isPresented: Binding(
             get: { appState.claudeMCPDialogOpen },
             set: { appState.claudeMCPDialogOpen = $0 }
         )) {

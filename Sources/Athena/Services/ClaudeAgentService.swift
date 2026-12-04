@@ -304,6 +304,12 @@ actor ClaudeAgentService {
         ClaudeUsage(json: try await request(subtype: "get_usage", fields: [:]))
     }
 
+    // MARK: - Permission rules
+
+    func permissionRules() async throws -> ClaudePermissionRules {
+        ClaudePermissionRules(json: try await request(subtype: "list_permission_rules", fields: [:]))
+    }
+
     // MARK: - MCP servers
 
     func mcpServers() async throws -> [ClaudeMCPServer] {
@@ -565,6 +571,18 @@ actor ClaudeAgentService {
         // SDK sessions only snapshot files before edits when asked; those
         // snapshots are what "Rewind code to here" restores.
         env["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"] = "1"
+        return withoutParentSession(env)
+    }
+
+    /// Drops what would make the CLI think it runs inside another Claude
+    /// Code session (Athena launched from one, e.g. from its terminal): it
+    /// then refuses settings edits and nests telemetry traces. The same four
+    /// variables the extension removes for every CLI it starts.
+    static func withoutParentSession(_ environment: [String: String]) -> [String: String] {
+        var env = environment
+        for name in ["CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "TRACEPARENT", "TRACESTATE"] {
+            env.removeValue(forKey: name)
+        }
         return env
     }
 }

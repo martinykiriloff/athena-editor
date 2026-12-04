@@ -213,4 +213,16 @@ struct ClaudePanelSnapshotTests {
         state.claudeMCPAwaitingAuth = "plugin:vercel:vercel"
         try await render(ClaudeMCPDialog(), state: state, name: "mcp-dialog", size: CGSize(width: 520, height: 520))
     }
+
+    @Test func permissionsDialog() async throws {
+        let state = makeState()
+        state.claudePermissionRules = ClaudePermissionRules(json: try JSONDecoder().decode(JSONValue.self, from: Data(#"""
+        {"state":{"rules":[
+          {"behavior":"allow","source":"userSettings","rule":"Bash(npm test)","description":{"prefix":"The Bash command ","emphasis":"npm test"},"editability":"persistent"},
+          {"behavior":"allow","source":"localSettings","rule":"Read(./src/**)","editability":"persistent"},
+          {"behavior":"allow","source":"policySettings","rule":"WebSearch","editability":"readonly"}
+        ],"workspaceDirectories":["/Users/me/shop"]}}
+        """#.utf8)))
+        try await render(ClaudePermissionsDialog(), state: state, name: "permissions-dialog", size: CGSize(width: 540, height: 540))
+    }
 }

@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Hooks, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -104,7 +104,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 |---|---|---|
 | Status: version, session, account, model, servers | ✅ | `get_status` |
 | MCP servers: status, enable/disable, reconnect, authenticate (+ callback URL), clear auth, add, remove; one menu row per server | ✅ | `mcp_status`, `mcp_toggle`, `mcp_reconnect`, `mcp_authenticate`, `mcp_clear_auth`, `mcp_set_servers` |
-| Permission rules: list, add, remove | ❌ | `list_permission_rules`, `update_settings` |
+| Permission rules: list (allow/ask/deny, source, why read-only), add, remove | ✅ | `list_permission_rules`, `claude edit-permission-rules --json` |
 | Hooks: list, add, remove | ❌ | `get_hooks_listing`, `update_settings` |
 | Memory: CLAUDE.md files | ❌ | `get_memory_dialog` |
 | Skills and slash commands browser | ❌ | `get_skills_dialog`, `reload_skills` |

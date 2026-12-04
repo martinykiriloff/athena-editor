@@ -13,19 +13,21 @@ enum ClaudeCLICommandError: Error, Sendable, Equatable {
 /// adding and removing MCP servers, as the extension does.
 actor ClaudeCLICommandService {
 
-    /// Runs `claude <arguments>` in `directory` for `account`. Throws the
-    /// CLI's own message on failure, with `secrets` blanked out.
+    /// Runs `claude <arguments>` in `directory` for `account`, feeding it
+    /// `input` on stdin. Returns its output; throws the CLI's own message on
+    /// failure, with `secrets` blanked out.
+    @discardableResult
     func run(_ arguments: [String], in directory: URL?, account: ClaudeAccount,
-             secrets: [String] = []) async throws {
+             secrets: [String] = [], input: Data? = nil) async throws -> String {
         guard let binary = ClaudeAgentService.resolveBinary(account.binaryName, extraPaths: ClaudeAgentService.searchPaths) else {
             throw ClaudeCLICommandError.binaryNotFound
         }
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ClaudeAgentService.withoutParentSession(ProcessInfo.processInfo.environment)
         if let config = account.configDirectory { environment["CLAUDE_CONFIG_DIR"] = config }
 
-        let (status, output) = await Self.execute(binary: binary, arguments: arguments,
-                                                  directory: directory, environment: environment)
-        guard status != 0 else { return }
+        let (status, output) = await Self.execute(binary: binary, arguments: arguments, directory: directory,
+                                                  environment: environment, input: input)
+        guard status != 0 else { return output }
         var message = output.trimmingCharacters(in: .whitespacesAndNewlines)
         if message.hasPrefix("Error:") { message = String(message.dropFirst(6)).trimmingCharacters(in: .whitespaces) }
         throw ClaudeCLICommandError.failed(Self.redact(message.isEmpty ? "Claude Code exited with code \(status)" : message,
@@ -39,28 +41,57 @@ actor ClaudeCLICommandService {
         }
     }
 
+    /// Runs to exit. The termination handler is installed before `run()`
+    /// (a handler set after a fast exit never fires) and output is drained
+    /// concurrently — `waitUntilExit()` on a background queue was seen never
+    /// returning after the child had exited.
     private static func execute(binary: String, arguments: [String], directory: URL?,
-                                environment: [String: String]) async -> (Int32, String) {
-        await withCheckedContinuation { (continuation: CheckedContinuation<(Int32, String), Never>) in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: binary)
-            process.arguments = arguments
-            process.environment = environment
-            if let directory { process.currentDirectoryURL = directory }
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            process.standardInput = FileHandle.nullDevice
-            do { try process.run() } catch {
-                continuation.resume(returning: (-1, error.localizedDescription))
-                return
-            }
-            // Drain before waiting so a full pipe can't stall the child.
-            DispatchQueue.global().async {
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                continuation.resume(returning: (process.terminationStatus, String(decoding: data, as: UTF8.self)))
+                                environment: [String: String], input: Data?) async -> (Int32, String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = arguments
+        process.environment = environment
+        if let directory { process.currentDirectoryURL = directory }
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        let stdin = Pipe()
+        process.standardInput = input == nil ? FileHandle.nullDevice : stdin
+
+        let termination = AsyncStream<Int32> { continuation in
+            process.terminationHandler = { finished in
+                continuation.yield(finished.terminationStatus)
+                continuation.finish()
             }
         }
+        do { try process.run() } catch {
+            return (-1, error.localizedDescription)
+        }
+        if let input {
+            // Small JSON requests: written whole, then closed.
+            try? stdin.fileHandleForWriting.write(contentsOf: input)
+            try? stdin.fileHandleForWriting.close()
+        }
+        let handle = output.fileHandleForReading
+        let data = await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: handle.readDataToEndOfFile())
+            }
+        }
+        var status: Int32 = -1
+        for await code in termination { status = code }
+        return (status, String(decoding: data, as: UTF8.self))
+    }
+
+    /// `claude <subcommand> --json` with `request` on stdin — how the
+    /// extension edits permission rules, hooks, memory and sandbox settings.
+    /// Returns the reply: the last line of output that parses as JSON.
+    func edit(_ subcommand: String, request input: Data, in directory: URL?,
+              account: ClaudeAccount) async throws -> JSONValue? {
+        let output = try await run([subcommand, "--json"], in: directory, account: account, input: input)
+        for line in output.split(separator: "\n").reversed() {
+            if let reply = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) { return reply }
+        }
+        return nil
     }
 }

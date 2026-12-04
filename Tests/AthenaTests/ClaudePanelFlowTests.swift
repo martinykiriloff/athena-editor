@@ -248,4 +248,36 @@ struct ClaudePanelFlowTests {
             #expect(!message.isEmpty)
         }
     }
+
+    /// A rule added to the project's local settings shows up in the
+    /// session's list and can be removed again. Writes only inside the
+    /// temporary project.
+    @Test func permissionRuleRoundTrip() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        let rule = "Bash(echo athena-\(UUID().uuidString.prefix(8)))"
+        let problem = await state.addClaudePermissionRule(rule, behavior: "allow", destination: "localSettings")
+        #expect(problem == nil, "\(problem ?? "")")
+        let local = try String(contentsOf: dir.appending(path: ".claude/settings.local.json"), encoding: .utf8)
+        #expect(local.contains("athena-"))
+
+        func listed() async -> Bool {
+            ((try? await state.claudeAgentService.permissionRules())?.rules ?? []).contains { $0.rule == rule }
+        }
+        let clock = ContinuousClock()
+        var deadline = clock.now.advanced(by: .seconds(30))
+        while await !listed(), clock.now < deadline { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        #expect(await listed(), "the session lists the new rule")
+
+        let added = try #require(try await state.claudeAgentService.permissionRules().rules.first { $0.rule == rule })
+        state.removeClaudePermissionRule(added)
+        deadline = clock.now.advanced(by: .seconds(30))
+        while await listed(), clock.now < deadline { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        #expect(await !listed(), "and drops it once removed")
+    }
 }
