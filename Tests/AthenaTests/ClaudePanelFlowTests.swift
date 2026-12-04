@@ -220,4 +220,32 @@ struct ClaudePanelFlowTests {
         let settings = try await state.claudeAgentService.settings()
         #expect(settings["applied"]?["effort"]?.stringValue == "low")
     }
+
+    /// The MCP list comes from the running CLI; `claude mcp …` runs and
+    /// reports the CLI's own error. Read-only: nothing is added.
+    @Test func mcpServersAndCommands() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(60))
+        var servers: [ClaudeMCPServer]?
+        while servers == nil, clock.now < deadline {
+            servers = try? await state.claudeAgentService.mcpServers()
+            if servers == nil { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        }
+        #expect(servers != nil)
+
+        do {
+            try await state.claudeCLICommandService.run(["mcp", "get", "athena-no-such-server-\(UUID().uuidString)"],
+                                                        in: dir, account: state.activeClaudeAccount)
+            Issue.record("expected the CLI to refuse an unknown server")
+        } catch ClaudeCLICommandError.failed(let message) {
+            #expect(!message.isEmpty)
+        }
+    }
 }

@@ -304,6 +304,39 @@ actor ClaudeAgentService {
         ClaudeUsage(json: try await request(subtype: "get_usage", fields: [:]))
     }
 
+    // MARK: - MCP servers
+
+    func mcpServers() async throws -> [ClaudeMCPServer] {
+        let response = try await request(subtype: "mcp_status", fields: [:])
+        return (response["mcpServers"]?.arrayValue ?? []).map(ClaudeMCPServer.init(json:))
+    }
+
+    func mcpToggle(_ name: String, enabled: Bool) async throws {
+        _ = try await request(subtype: "mcp_toggle", fields: ["serverName": name, "enabled": enabled])
+    }
+
+    func mcpReconnect(_ name: String) async throws {
+        _ = try await request(subtype: "mcp_reconnect", fields: ["serverName": name])
+    }
+
+    /// Starts an OAuth sign-in; returns the page to open in the browser.
+    func mcpAuthenticate(_ name: String) async throws -> (authUrl: String?, requiresUserAction: Bool) {
+        let response = try await request(subtype: "mcp_authenticate", fields: ["serverName": name])
+        if let error = response["error"]?.stringValue { throw ClaudeAgentError.requestFailed(error) }
+        return (response["authUrl"]?.stringValue, response["requiresUserAction"]?.boolValue ?? false)
+    }
+
+    /// The browser's redirect URL, when its page couldn't reach the CLI.
+    func mcpSubmitCallback(_ name: String, url: String) async throws {
+        let response = try await request(subtype: "mcp_oauth_callback_url", fields: ["serverName": name, "callbackUrl": url])
+        if let error = response["error"]?.stringValue { throw ClaudeAgentError.requestFailed(error) }
+    }
+
+    func mcpClearAuth(_ name: String) async throws {
+        let response = try await request(subtype: "mcp_clear_auth", fields: ["serverName": name])
+        if let error = response["error"]?.stringValue { throw ClaudeAgentError.requestFailed(error) }
+    }
+
     // MARK: - Feedback and export
 
     /// Rates one reply (`surface` is where the thumbs were: "assistant_text").

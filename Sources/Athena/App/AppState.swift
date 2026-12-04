@@ -429,6 +429,16 @@ final class AppState {
     var claudeEffortLevel: String?
     /// Offer Bypass permissions (VS Code's `allowDangerouslySkipPermissions`).
     var claudeAllowBypassPermissions: Bool = false
+    /// The MCP servers dialog: its list, the row to show, busy rows, the
+    /// server whose browser sign-in is under way, and the last error.
+    var claudeMCPDialogOpen: Bool = false
+    var claudeMCPServers: [ClaudeMCPServer] = []
+    var claudeMCPFocus: String?
+    var claudeMCPBusy: [String: String] = [:]
+    var claudeMCPAwaitingAuth: String?
+    var claudeMCPError: String?
+    /// Runs one-shot `claude …` commands (`mcp add` / `mcp remove`).
+    @ObservationIgnored var claudeCLICommandService = ClaudeCLICommandService()
     /// The signed-in account, from `initialize` (Account & usage).
     var claudeAccountInfo = ClaudeAccountInfo(json: nil)
     /// Status, Account & usage or Context usage, when open.

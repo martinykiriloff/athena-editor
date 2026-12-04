@@ -199,4 +199,18 @@ struct ClaudePanelSnapshotTests {
         try await render(ClaudeRewindDialog(request: .init(itemId: "u2", mode: .choose)), state: state,
                          name: "rewind-dialog", size: CGSize(width: 440, height: 260))
     }
+
+    @Test func mcpDialog() async throws {
+        let state = makeState()
+        func server(_ text: String) -> ClaudeMCPServer {
+            ClaudeMCPServer(json: try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))
+        }
+        state.claudeMCPServers = [
+            server(#"{"name":"db","status":"connected","config":{"type":"stdio","command":"npx","args":["-y","pg-mcp"]},"scope":"local","transport":"stdio","tools":[{},{},{}]}"#),
+            server(#"{"name":"plugin:vercel:vercel","status":"needs-auth","config":{"type":"http","url":"https://mcp.vercel.com"},"transport":"http","scope":"dynamic","source":"plugin"}"#),
+            server(#"{"name":"search","status":"failed","error":"Connection refused","config":{"type":"sse","url":"http://localhost:9000/sse"},"transport":"sse","scope":"user"}"#),
+        ]
+        state.claudeMCPAwaitingAuth = "plugin:vercel:vercel"
+        try await render(ClaudeMCPDialog(), state: state, name: "mcp-dialog", size: CGSize(width: 520, height: 520))
+    }
 }

@@ -1060,3 +1060,113 @@ enum ClaudeInfoDialog: String, Sendable, Identifiable {
     case status, accountUsage, context
     var id: String { rawValue }
 }
+
+// MARK: - MCP servers
+
+/// One MCP server as `mcp_status` reports it.
+struct ClaudeMCPServer: Identifiable, Sendable, Equatable {
+    let name: String
+    /// connected, failed, needs-auth, pending, disabled.
+    let status: String
+    let transport: String?
+    /// local, user, project, dynamic, enterprise…
+    let scope: String?
+    let source: String?
+    let error: String?
+    /// The server's config `type` (stdio, http, sse, claudeai-proxy…).
+    let configType: String?
+    /// Its URL, or its command line.
+    let target: String?
+    let toolCount: Int
+    var id: String { name }
+
+    init(json: JSONValue) {
+        name = json["name"]?.stringValue ?? "?"
+        status = json["status"]?.stringValue ?? "pending"
+        transport = json["transport"]?.stringValue
+        scope = json["scope"]?.stringValue
+        source = json["source"]?.stringValue
+        error = json["error"]?.stringValue
+        let config = json["config"]
+        configType = config?["type"]?.stringValue
+        if let url = config?["url"]?.stringValue {
+            target = url
+        } else if let command = config?["command"]?.stringValue {
+            target = ([command] + (config?["args"]?.arrayValue ?? []).compactMap(\.stringValue)).joined(separator: " ")
+        } else {
+            target = nil
+        }
+        toolCount = json["tools"]?.arrayValue?.count ?? 0
+    }
+
+    /// The extension's status words and glyphs.
+    var statusLabel: String {
+        switch status {
+        case "connected":  return "Connected"
+        case "failed":     return "Failed"
+        case "needs-auth": return "Needs Auth"
+        case "pending":    return "Connecting…"
+        case "disabled":   return "Disabled"
+        default:           return status
+        }
+    }
+
+    var statusGlyph: String {
+        switch status {
+        case "connected":  return "✓"
+        case "failed":     return "✗"
+        case "needs-auth": return "⚠"
+        case "pending":    return "◐"
+        case "disabled":   return "○"
+        default:           return "?"
+        }
+    }
+
+    /// HTTP and SSE servers sign in with OAuth; claude.ai connectors on claude.ai.
+    var canAuthenticate: Bool {
+        configType == "http" || configType == "sse" || configType == "claudeai-proxy"
+    }
+
+    /// Servers from your own settings can be removed here; plugin,
+    /// enterprise and session-provided ones can't.
+    var isRemovable: Bool { ["local", "user", "project"].contains(scope ?? "") }
+}
+
+/// The "Add server" form, as `claude mcp add` takes it.
+struct ClaudeMCPServerDraft: Sendable, Equatable {
+    enum Transport: String, CaseIterable, Sendable { case stdio, http, sse }
+    var name = ""
+    var transport: Transport = .stdio
+    /// The command (stdio) or URL (http, sse).
+    var target = ""
+    var arguments: [String] = []
+    /// KEY=value (stdio) or Header-Name: value (http, sse).
+    var pairs: [String] = []
+    /// local, user or project.
+    var scope = "local"
+
+    /// `claude mcp add --scope … --transport … [--env|--header …] -- name target args…`
+    var addArguments: [String] {
+        var args = ["mcp", "add", "--scope", scope, "--transport", transport.rawValue]
+        let flag = transport == .stdio ? "--env" : "--header"
+        for pair in pairs where !pair.trimmingCharacters(in: .whitespaces).isEmpty { args += [flag, pair] }
+        args += ["--", name, target]
+        if transport == .stdio { args += arguments.filter { !$0.isEmpty } }
+        return args
+    }
+
+    /// What's wrong, if anything, before running it.
+    var problem: String? {
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter a name" }
+        if target.trimmingCharacters(in: .whitespaces).isEmpty {
+            return transport == .stdio ? "Enter a command" : "Enter a URL"
+        }
+        let bad = pairs.first { pair in
+            let trimmed = pair.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return false }
+            return transport == .stdio ? !trimmed.contains("=") : !trimmed.contains(":")
+        }
+        if let bad { return transport == .stdio ? "Not KEY=value: \(bad)" : "Not Header-Name: value: \(bad)" }
+        return nil
+    }
+}

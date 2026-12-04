@@ -29,7 +29,8 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case attachFile, mentionFile, rewind, exportConversation, bookmarks
     case clearConversation, newConversation, resumeConversation
     case switchModel, accountUsage, thinking, effort, fastMode
-    case status, outputStyles, instructions, openInTerminal
+    case status, outputStyles, instructions, openInTerminal, mcpServers
+    case mcpServer(String)
     case generalConfig, focusView
     case helpDocs
     case feedback
@@ -68,7 +69,7 @@ enum ClaudeCommandMenu {
 
     static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand],
                       effortLevel: String? = nil, effortAvailable: Bool = false,
-                      fastModeAvailable: Bool = false) -> [ClaudeMenuItem] {
+                      fastModeAvailable: Bool = false, mcpServers: [String] = []) -> [ClaudeMenuItem] {
         func action(_ section: ClaudeMenuSection, _ label: String, _ detail: String, _ action: ClaudeMenuAction,
                     isOn: Bool? = nil) -> ClaudeMenuItem {
             ClaudeMenuItem(id: "action:\(label)", section: section, label: label, detail: detail,
@@ -88,6 +89,7 @@ enum ClaudeCommandMenu {
             action(.model, "Account & usage…", "View account info and usage", .accountUsage),
             action(.model, "Thinking", "Toggle extended thinking mode", .thinking, isOn: thinkingOn),
 
+            action(.customize, "MCP servers", "Configure Model Context Protocol servers", .mcpServers),
             action(.customize, "Output styles", "Change response formatting style", .outputStyles),
             action(.customize, "Status", "Version, session, account, model and server details", .status),
             action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),
@@ -108,6 +110,11 @@ enum ClaudeCommandMenu {
         }
         if fastModeAvailable {
             items.append(action(.model, "Toggle fast mode", "Toggle fast mode for faster responses (Opus only)", .fastMode))
+        }
+        // One row per server, as the extension's "MCP servers" section.
+        items += mcpServers.map { name in
+            ClaudeMenuItem(id: "mcp:\(name)", section: .mcpServers, label: name,
+                           detail: "Open MCP server details", kind: .action(.mcpServer(name)))
         }
         // The CLI's own commands, except those the panel answers itself.
         let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind"]

@@ -55,6 +55,12 @@ struct ClaudePanel: View {
             ClaudeInfoDialogHost(dialog: dialog).environment(appState)
         }
         .sheet(isPresented: Binding(
+            get: { appState.claudeMCPDialogOpen },
+            set: { appState.claudeMCPDialogOpen = $0 }
+        )) {
+            ClaudeMCPDialog().environment(appState)
+        }
+        .sheet(isPresented: Binding(
             get: { appState.claudeOutputStylePickerOpen },
             set: { appState.claudeOutputStylePickerOpen = $0 }
         )) {
