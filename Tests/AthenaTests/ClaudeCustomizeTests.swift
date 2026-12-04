@@ -56,3 +56,31 @@ struct ClaudeCustomizeTests {
         for label in ["Hooks", "Slash commands", "Memory", "Instructions"] { #expect(labels.contains(label), "\(label)") }
     }
 }
+
+@Suite("Claude sandbox and plugins")
+struct ClaudeSandboxPluginsTests {
+
+    /// `get_sandbox_dialog` as claude 2.1.336 answers it.
+    @Test func readsSandbox() throws {
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"supported":true,"locked":false,"enabled":false,"mode":"disabled","auto_allow_available":true,"no_sandbox_allowed":true,"unsandboxed_fallback":true,"dependencies":{"errors":[],"warnings":[]},"excluded_commands":["docker *"],"restrictions":{"fs_deny_read":["~/.ssh"],"fs_allow_read":[],"fs_allow_write":[],"fs_deny_write":[],"network_allowed_domains":[],"network_denied_domains":[]}}"#.utf8))
+        let sandbox = ClaudeSandboxDialog(json: json)
+        #expect(sandbox.modes.map(\.value) == ["auto-allow", "regular", "disabled"])
+        #expect(sandbox.modes[1].label == "Sandbox commands, with regular permissions")
+        #expect(sandbox.excludedCommands == ["docker *"])
+        #expect(sandbox.restrictions.map(\.label) == ["Denied reads"])
+    }
+
+    @Test func readsPluginCatalog() throws {
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"installed":[{"id":"context7@claude-plugins-official","version":"5f07a0a","scope":"user","enabled":true}],"available":[{"pluginId":"x@m","name":"x","description":"Does x","marketplaceName":"m"}]}"#.utf8))
+        let catalog = ClaudePluginCatalog(json: json)
+        #expect(catalog.installed.first?.id == "context7@claude-plugins-official")
+        #expect(catalog.available.first?.marketplace == "m")
+        #expect(AppState.lastJSONLine("progress…\n{\"ok\":true}\n")?["ok"]?.boolValue == true)
+    }
+
+    @Test func menuOffersSandboxAndPlugins() {
+        let labels = ClaudeCommandMenu.items(thinkingOn: true, focusViewOn: false, cliCommands: []).map(\.label)
+        #expect(labels.contains("Sandbox"))
+        #expect(labels.contains("Manage plugins"))
+    }
+}

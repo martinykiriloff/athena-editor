@@ -395,6 +395,15 @@ actor ClaudeAgentService {
         return (response["skills"]?.arrayValue ?? []).map(ClaudeSkill.init(json:))
     }
 
+    func sandboxDialog() async throws -> JSONValue {
+        try await request(subtype: "get_sandbox_dialog", fields: [:])
+    }
+
+    /// Picks up plugin changes in the running session.
+    func reloadPlugins() async throws {
+        _ = try await request(subtype: "reload_plugins", fields: [:])
+    }
+
     // MARK: - MCP servers
 
     func mcpServers() async throws -> [ClaudeMCPServer] {

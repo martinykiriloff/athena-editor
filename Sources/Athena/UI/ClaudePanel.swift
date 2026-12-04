@@ -76,6 +76,12 @@ struct ClaudePanel: View {
         )) {
             ClaudePermissionsDialog().environment(appState)
         }
+        .sheet(isPresented: Binding(get: { appState.claudeSandboxOpen }, set: { appState.claudeSandboxOpen = $0 })) {
+            ClaudeSandboxDialogView().environment(appState)
+        }
+        .sheet(isPresented: Binding(get: { appState.claudePluginsOpen }, set: { appState.claudePluginsOpen = $0 })) {
+            ClaudePluginsDialogView().environment(appState)
+        }
         .sheet(isPresented: Binding(
             get: { appState.claudeAgentMapOpen },
             set: { appState.claudeAgentMapOpen = $0 }

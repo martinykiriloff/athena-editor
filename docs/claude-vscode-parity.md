@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Sandbox, Plugins, Claude in Chrome, Remote Control) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Claude in Chrome, Remote Control) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -108,8 +108,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Hooks: list by event, add a command hook, remove | ✅ (other hook types: add via settings file) | `get_hooks_listing`, `claude edit-hook --json` |
 | Memory: CLAUDE.md files (open/create), memory folders, auto-memory | ✅ | `get_memory_dialog`, `claude edit-memory-settings --json` |
 | Skills and slash commands browser; on / name only / user only / off | ✅ | `get_skills_dialog`, `claude edit-skill-overrides --json` |
-| Sandbox | ❌ | `get_sandbox_dialog` |
-| Plugins and marketplaces | ❌ | `reload_plugins` + `claude plugin` |
+| Sandbox | ✅ (mode, unsandboxed fallback, excluded commands, restrictions; edits via `claude edit-sandbox-settings`) | `get_sandbox_dialog` |
+| Plugins and marketplaces | 🟡 (installed/available, install with scope, enable/disable/update/uninstall, command confirmation, reload; marketplace add/remove not yet) | `reload_plugins` + `claude plugin` |
 | Send feedback / report a bug (`/feedback`) | ✅ | `submit_feedback` |
 | Session survey ("How is Claude doing?") | ❌ | `submit_survey_feedback` |
 

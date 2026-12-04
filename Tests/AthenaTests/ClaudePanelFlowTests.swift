@@ -384,4 +384,23 @@ struct ClaudePanelFlowTests {
         #expect(lastAssistantText(state).uppercased().contains("MANGO"), "got: \(lastAssistantText(state))")
         #expect(try String(contentsOf: file, encoding: .utf8) == "MANGO\n")
     }
+
+    /// Sandbox from the session and the plugin catalog from the CLI — read only.
+    @Test func sandboxAndPluginsLoad() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        state.openClaudeSandbox()
+        state.openClaudePlugins()
+        try await waitFor("the sandbox settings", timeout: .seconds(120)) { state.claudeSandbox != nil || state.claudeSandboxError != nil }
+        #expect(state.claudeSandbox != nil, "\(state.claudeSandboxError ?? "")")
+        try await waitFor("the plugin catalog", timeout: .seconds(120)) {
+            !state.claudePluginCatalog.available.isEmpty || state.claudePluginsError != nil
+        }
+        #expect(state.claudePluginsError == nil, "\(state.claudePluginsError ?? "")")
+    }
 }

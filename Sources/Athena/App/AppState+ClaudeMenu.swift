@@ -37,6 +37,8 @@ extension AppState {
         case .hooks:                openClaudeCustomize(.hooks)
         case .memory:               openClaudeCustomize(.memory)
         case .slashCommands:        openClaudeCustomize(.skills)
+        case .sandbox:              openClaudeSandbox()
+        case .plugins:              openClaudePlugins()
         case .openInTerminal:       openClaudeInTerminal()
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
         case .status:               claudeInfoDialog = .status

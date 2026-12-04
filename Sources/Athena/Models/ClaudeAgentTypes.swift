@@ -1393,3 +1393,101 @@ struct ClaudeSkill: Identifiable, Sendable, Equatable {
         states[((states.firstIndex(of: state) ?? -1) + 1) % states.count]
     }
 }
+
+// MARK: - Sandbox
+
+/// `get_sandbox_dialog`: how commands are sandboxed here.
+struct ClaudeSandboxDialog: Sendable, Equatable {
+    struct Mode: Identifiable, Sendable, Equatable {
+        let value: String
+        let label: String
+        let detail: String
+        var id: String { value }
+    }
+    struct Restriction: Identifiable, Sendable, Equatable {
+        let label: String
+        let values: [String]
+        var id: String { label }
+    }
+
+    let supported: Bool
+    let locked: Bool
+    let mode: String
+    let modes: [Mode]
+    /// Commands that can't run sandboxed may fall back to running outside.
+    let unsandboxedFallback: Bool
+    let excludedCommands: [String]
+    let restrictions: [Restriction]
+    let problems: [String]
+
+    init(json: JSONValue) {
+        supported = json["supported"]?.boolValue ?? false
+        locked = json["locked"]?.boolValue ?? false
+        mode = json["mode"]?.stringValue ?? "disabled"
+        unsandboxedFallback = json["unsandboxed_fallback"]?.boolValue ?? false
+        excludedCommands = (json["excluded_commands"]?.arrayValue ?? []).compactMap(\.stringValue)
+        let autoAllow = json["auto_allow_available"]?.boolValue ?? false
+        // The extension's choices, in its words.
+        var modes: [Mode] = []
+        if autoAllow {
+            modes.append(Mode(value: "auto-allow", label: "Sandbox commands, with auto-allow",
+                              detail: "Sandboxed commands run without a permission prompt; your ask and deny rules still apply"))
+        }
+        modes.append(Mode(value: "regular", label: autoAllow ? "Sandbox commands, with regular permissions" : "Sandbox commands",
+                          detail: "Commands run inside the sandbox; the usual permission prompts apply"))
+        if json["no_sandbox_allowed"]?.boolValue ?? true {
+            modes.append(Mode(value: "disabled", label: "No sandbox", detail: "Commands run outside the sandbox"))
+        }
+        self.modes = modes
+        let r = json["restrictions"]
+        func list(_ key: String) -> [String] { (r?[key]?.arrayValue ?? []).compactMap(\.stringValue) }
+        restrictions = [
+            Restriction(label: "Denied reads", values: list("fs_deny_read")),
+            Restriction(label: "Allowed within denied reads", values: list("fs_allow_read")),
+            Restriction(label: "Allowed writes", values: list("fs_allow_write")),
+            Restriction(label: "Denied within allowed writes", values: list("fs_deny_write")),
+            Restriction(label: "Allowed domains", values: list("network_allowed_domains")),
+            Restriction(label: "Denied domains", values: list("network_denied_domains")),
+            Restriction(label: "Allowed Unix sockets", values: list("unix_sockets")),
+        ].filter { !$0.values.isEmpty }
+        problems = ((json["dependencies"]?["errors"]?.arrayValue ?? []) + (json["dependencies"]?["warnings"]?.arrayValue ?? []))
+            .compactMap { $0.stringValue ?? $0["message"]?.stringValue }
+    }
+}
+
+// MARK: - Plugins
+
+/// `claude plugin list --json --available`.
+struct ClaudePluginCatalog: Sendable, Equatable {
+    struct Installed: Identifiable, Sendable, Equatable {
+        let id: String
+        let version: String
+        let scope: String
+        let enabled: Bool
+    }
+    struct Available: Identifiable, Sendable, Equatable {
+        let id: String
+        let name: String
+        let description: String
+        let marketplace: String
+    }
+
+    var installed: [Installed] = []
+    var available: [Available] = []
+
+    init() {}
+
+    init(json: JSONValue) {
+        installed = (json["installed"]?.arrayValue ?? []).compactMap { plugin in
+            guard let id = plugin["id"]?.stringValue else { return nil }
+            return Installed(id: id, version: plugin["version"]?.stringValue ?? "", scope: plugin["scope"]?.stringValue ?? "user",
+                             enabled: plugin["enabled"]?.boolValue ?? true)
+        }
+        available = (json["available"]?.arrayValue ?? []).compactMap { plugin in
+            guard let id = plugin["pluginId"]?.stringValue else { return nil }
+            return Available(id: id, name: plugin["name"]?.stringValue ?? id,
+                             description: plugin["description"]?.stringValue ?? "",
+                             marketplace: plugin["marketplaceName"]?.stringValue ?? "")
+        }
+    }
+}

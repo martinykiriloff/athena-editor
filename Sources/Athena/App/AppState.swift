@@ -571,6 +571,17 @@ final class AppState {
     var claudeMemory: ClaudeMemoryDialog?
     var claudeSkills: [ClaudeSkill] = []
     var claudeCustomizeError: String?
+    /// The Sandbox dialog.
+    var claudeSandboxOpen: Bool = false
+    var claudeSandbox: ClaudeSandboxDialog?
+    var claudeSandboxError: String?
+    /// The Plugins dialog.
+    var claudePluginsOpen: Bool = false
+    var claudePluginCatalog = ClaudePluginCatalog()
+    var claudePluginsError: String?
+    var claudePluginBusy: [String: String] = [:]
+    var claudePluginPendingCommand: ClaudePluginPendingCommand?
+    var claudePluginsNeedRestart: Bool = false
     /// The permission rules dialog.
     var claudePermissionsDialogOpen: Bool = false
     var claudePermissionRules: ClaudePermissionRules?
