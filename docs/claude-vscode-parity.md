@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Account & usage, Effort, Fast mode, Output styles, MCP servers, Hooks, Permissions, Status, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Effort, Fast mode, Output styles, MCP servers, Hooks, Permissions, Sandbox, Slash commands browser, Memory, Plugins, Claude in Chrome, Remote Control, /btw) | `initialize` commands |
 | @-mention project files (respects .gitignore, setting) | 🟡 | — |
 | Attach files, paste images, thumbnails with preview | 🟡 | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -60,7 +60,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Prompt suggestions | ❌ | `set_prompt_suggestions_paused` |
 | Voice dictation | ❌ | claude.ai voice (needs sign-in) |
 | Context usage ring | ✅ | `get_context_usage` |
-| Context usage breakdown by category | ❌ | `get_context_usage` |
+| Context usage breakdown by category; compact now | ✅ | `get_context_usage`, `/compact` |
 
 ## 4. Approvals
 
@@ -88,7 +88,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Resume past conversation | ✅ | `--resume` |
 | Continue after reload (setting) | 🟡 | — |
 | Worktrees: create, start a session in one | ❌ | git |
-| Account & usage: 5-hour and weekly limits | ❌ | `get_usage` |
+| Account & usage: 5-hour and weekly limits ("What's contributing" attribution not yet) | 🟡 | `get_usage` |
 
 ## 6. Agents and background work
 
@@ -102,7 +102,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Dialog | Status | Relies on |
 |---|---|---|
-| Status: version, session, account, model, servers | ❌ | `get_status` |
+| Status: version, session, account, model, servers | ✅ | `get_status` |
 | MCP servers: status, enable/disable, reconnect, authenticate, add | ❌ | `mcp_status`, `mcp_toggle`, `mcp_reconnect`, `mcp_authenticate`, `mcp_clear_auth`, `mcp_set_servers` |
 | Permission rules: list, add, remove | ❌ | `list_permission_rules`, `update_settings` |
 | Hooks: list, add, remove | ❌ | `get_hooks_listing`, `update_settings` |
