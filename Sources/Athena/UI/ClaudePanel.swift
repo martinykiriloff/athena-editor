@@ -667,7 +667,7 @@ struct ClaudePanel: View {
                     }
 
                     ForEach(appState.claudePendingAttachments) { attachment in
-                        AttachmentChip(attachment: attachment) {
+                        ClaudeAttachmentPill(attachment: attachment) {
                             appState.removeClaudeAttachment(attachment.id)
                         }
                     }
@@ -1212,7 +1212,7 @@ private struct UserTurnRow: View {
                         tag(ref.label, icon: ref.kind == .selection ? "text.viewfinder" : "doc")
                     }
                     ForEach(attachments) { attachment in
-                        tag(attachment.fileName, icon: "paperclip")
+                        ClaudeAttachmentPill(attachment: attachment)
                     }
                     Spacer(minLength: 0)
                 }
@@ -1547,28 +1547,3 @@ private struct ContextUsageRing: View {
 
 // MARK: - AttachmentChip
 
-private struct AttachmentChip: View {
-    @Environment(AppState.self) private var appState
-
-    let attachment: ClaudeAttachment
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack(spacing: appState.sf(4)) {
-            Image(systemName: attachment.iconName)
-                .font(.system(size: appState.sf(9)))
-            Text(attachment.fileName)
-                .font(.system(size: appState.sf(10)))
-                .lineLimit(1)
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.system(size: appState.sf(7), weight: .bold))
-            }
-            .buttonStyle(.plain)
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, appState.sf(6))
-        .padding(.vertical, appState.sf(3))
-        .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: appState.sf(4)))
-    }
-}

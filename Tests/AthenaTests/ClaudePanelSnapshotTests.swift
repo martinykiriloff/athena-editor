@@ -301,4 +301,32 @@ struct ClaudePanelSnapshotTests {
         try await render(ClaudeQuestionCard(questions: questions) { _ in }, state: state, name: "question-tabs",
                          size: CGSize(width: 380, height: 460))
     }
+
+    @Test func attachmentPills() async throws {
+        let state = makeState()
+        // A 64×40 PNG, drawn here.
+        let image = NSImage(size: NSSize(width: 64, height: 40), flipped: false) { rect in
+            NSColor.systemTeal.setFill(); rect.fill()
+            NSColor.systemOrange.setFill(); NSRect(x: 8, y: 8, width: 24, height: 24).fill()
+            return true
+        }
+        let png = outputDirectory.appending(path: "screenshot.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 40, bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: 64, height: 40))
+        NSGraphicsContext.restoreGraphicsState()
+        try rep.representation(using: .png, properties: [:])?.write(to: png)
+        let notes = outputDirectory.appending(path: "notes.txt")
+        try "notes".write(to: notes, atomically: true, encoding: .utf8)
+
+        state.claudePendingAttachments = [ClaudeAttachment(url: png), ClaudeAttachment(url: notes)]
+        state.claudeTimeline = [
+            .init(id: "u1", kind: .user(text: "What's wrong with this layout?",
+                                        attachments: [ClaudeAttachment(url: png)], contexts: [])),
+        ]
+        try await render(ClaudePanel(), state: state, name: "attachment-pills")
+    }
 }
