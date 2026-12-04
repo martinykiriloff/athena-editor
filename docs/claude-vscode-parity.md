@@ -78,13 +78,13 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| Several conversations at once (tabs) | ❌ | one CLI process each |
+| Several conversations at once (tabs), each with its own CLI and draft | ✅ | one CLI process each |
 | Session manager: list, search, filter by status, status dots | ❌ | transcripts |
 | Groups: new, rename, delete, add/remove session | ❌ | — |
-| Rename session; generated titles | ❌ | `rename_session`, `generate_session_title` |
-| Mark unread/read; archive, unarchive, auto-archive after N days | ❌ | — |
-| Reopen closed session (⌘⇧T) | ❌ | — |
-| New conversation (⌘N when Claude has focus, setting) | 🟡 (⌘⇧Esc) | — |
+| Rename session tab; generated titles | 🟡 (rename; no generated titles) | `rename_session`, `generate_session_title` |
+| Mark unread/read; archive, unarchive, auto-archive after N days | 🟡 (mark unread; no archive) | — |
+| Reopen closed session (⌘⇧T, only when a Claude tab was closed last) | ✅ | — |
+| New conversation in a new tab (⇧⌘Esc, header, menu, /new); Clear conversation in place | 🟡 (no ⌘N setting) | — |
 | Resume past conversation | ✅ | `--resume` |
 | Continue after reload (setting) | 🟡 | — |
 | Worktrees: create, start a session in one | ❌ | git |

@@ -24,6 +24,9 @@ struct ClaudePanel: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if appState.claudeConversations.count > 1 {
+                ClaudeTabBar()
+            }
             if appState.claudeShowBookmarks {
                 ClaudeBookmarksPane()
             }
@@ -117,6 +120,12 @@ struct ClaudePanel: View {
             appState.claudeInputFocused = focused
         }
         .onDisappear { appState.claudeInputFocused = false }
+        // Each tab keeps its own unsent text.
+        .onChange(of: appState.activeClaudeConversationId) { oldId, _ in
+            appState.claudeConversations.first { $0.id == oldId }?.unsentText = inputText
+            inputText = appState.claudeActiveConversation.unsentText
+            selectedCompletionIndex = 0
+        }
         // A forked turn comes back to the composer to be re-asked.
         .onChange(of: appState.claudeComposerDraft, initial: true) { _, draft in
             guard let draft else { return }
@@ -165,8 +174,9 @@ struct ClaudePanel: View {
                 appState.claudeShowBookmarks.toggle()
             }
 
-            PanelIconButton(systemImage: "square.and.pencil", help: "New conversation") {
-                appState.newClaudeConversation()
+            PanelIconButton(systemImage: "square.and.pencil", help: "New conversation (⇧⌘Esc) — opens in a new tab") {
+                appState.openClaudeConversationTab()
+                appState.claudeFocusRequest += 1
             }
 
             PanelIconButton(systemImage: "xmark", help: "Close Claude (⇧⌘A)") {

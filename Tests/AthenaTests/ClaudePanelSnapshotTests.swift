@@ -240,4 +240,20 @@ struct ClaudePanelSnapshotTests {
                              size: CGSize(width: 540, height: 540))
         }
     }
+
+    @Test func conversationTabs() async throws {
+        let state = makeState()
+        state.claudeTimeline = [.init(id: "u1", kind: .user(text: "Why does checkout fail?", attachments: [], contexts: []))]
+        let second = ClaudeConversation()
+        second.claudeEventTask = Task {}
+        second.claudeTimeline = [.init(id: "u2", kind: .user(text: "Add dark mode to the settings page", attachments: [], contexts: []))]
+        second.claudeIsStreaming = true
+        let third = ClaudeConversation()
+        third.claudeEventTask = Task {}
+        third.claudePendingPermissions = [ClaudePermissionRequest(id: "r", toolUseId: nil, toolName: "Bash", displayName: "Bash",
+                                                                   input: .object([:]), reason: nil, suggestions: [])]
+        third.customTitle = "Release"
+        state.claudeConversations += [second, third]
+        try await render(ClaudePanel(), state: state, name: "tabs", size: CGSize(width: 380, height: 200))
+    }
 }

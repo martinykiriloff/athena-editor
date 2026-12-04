@@ -310,6 +310,11 @@ actor ClaudeAgentService {
         ClaudePermissionRules(json: try await request(subtype: "list_permission_rules", fields: [:]))
     }
 
+    /// Titles the session (`rename_session`), as the extension's tab rename.
+    func renameSession(_ sessionId: String, title: String) async throws {
+        _ = try await request(subtype: "rename_session", fields: ["title": title, "source": "host", "session_id": sessionId])
+    }
+
     // MARK: - Customize dialogs
 
     func hooksListing() async throws -> ClaudeHooksListing {

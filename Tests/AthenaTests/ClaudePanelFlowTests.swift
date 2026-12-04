@@ -312,4 +312,32 @@ struct ClaudePanelFlowTests {
         #expect(memory.files.contains { $0.kind == "project" })
         #expect(!(try await state.claudeAgentService.skills()).isEmpty)
     }
+
+    /// Two tabs, two CLIs, prompted at once: each answer lands in its own tab.
+    @Test func twoTabsRunAtOnce() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            for conversation in state.claudeConversations { state.closeClaudeConversation(conversation.id) }
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let first = state.claudeActiveConversation
+        state.sendClaudeMessage("Reply with just the word APPLE.")
+        let second = state.openClaudeConversationTab()
+        state.sendClaudeMessage("Reply with just the word BANANA.")
+
+        func reply(_ conversation: ClaudeConversation) -> String {
+            conversation.claudeTimeline.compactMap { item -> String? in
+                if case .assistant(let text, false) = item.kind { return text }
+                return nil
+            }.joined()
+        }
+        try await waitFor("both replies") {
+            !first.claudeIsStreaming && !second.claudeIsStreaming && !reply(first).isEmpty && !reply(second).isEmpty
+        }
+        #expect(reply(first).uppercased().contains("APPLE") && !reply(first).uppercased().contains("BANANA"))
+        #expect(reply(second).uppercased().contains("BANANA") && !reply(second).uppercased().contains("APPLE"))
+        #expect(first.claudeLastSessionId != second.claudeLastSessionId)
+    }
 }

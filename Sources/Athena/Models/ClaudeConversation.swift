@@ -15,6 +15,8 @@ final class ClaudeConversation: Identifiable {
     var customTitle: String?
     /// Finished a turn while another tab was on screen.
     var hasUnseenCompletion: Bool = false
+    /// What was typed in this tab's composer but not sent.
+    var unsentText: String = ""
 
     init(service: ClaudeAgentService = ClaudeAgentService()) {
         self.service = service

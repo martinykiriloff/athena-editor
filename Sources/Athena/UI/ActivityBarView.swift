@@ -77,7 +77,7 @@ extension ActivityBarView {
     /// VS Code's status dot on the Claude icon: blue while a permission
     /// prompt waits, orange when Claude finished out of sight.
     var claudeBadge: Color? {
-        if !appState.claudePendingPermissions.isEmpty && !appState.showClaudePanel { return .blue }
+        if appState.claudeAnyNeedsInput && !appState.showClaudePanel { return .blue }
         if appState.claudeFinishedWhileHidden { return .orange }
         return nil
     }

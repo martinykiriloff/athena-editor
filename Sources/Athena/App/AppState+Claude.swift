@@ -98,6 +98,7 @@ extension AppState {
         // still be the same project.
         func resolved(_ u: URL) -> String { u.standardizedFileURL.resolvingSymlinksInPath().path }
         guard workspace.map({ resolved($0.rootURL) }) != resolved(url) else { return }
+        resetClaudeConversations()
         resetClaudeSession()
         claudeRecentSessions = []
     }
@@ -327,7 +328,19 @@ extension AppState {
             appendClaudeNotice("“\(session.displayTitle)” belongs to another project.", level: .warning)
             return
         }
-        newClaudeConversation(resuming: session.id)
+        // An empty tab takes it; otherwise it opens in a tab of its own.
+        if claudeTimeline.isEmpty && !claudeIsStreaming {
+            newClaudeConversation(resuming: session.id)
+        } else {
+            openClaudeConversationTab(resuming: session.id)
+        }
+        loadClaudeHistory(of: session)
+    }
+
+    /// Reads a resumed conversation's earlier turns into the conversation in
+    /// `claudeTarget`.
+    func loadClaudeHistory(of session: ClaudeStoredSession) {
+        guard let root = workspace?.rootURL else { return }
         let generation = claudeSessionGeneration
         let store = claudeSessionStore
         let account = activeClaudeAccount
@@ -431,8 +444,11 @@ extension AppState {
         let argument = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
 
         switch parts[0] {
-        case "/clear", "/new":
+        case "/clear":
             newClaudeConversation()
+            return true
+        case "/new":
+            openClaudeConversationTab()
             return true
         case "/rewind":
             claudeRewindPickerOpen = true
@@ -1076,6 +1092,8 @@ extension AppState {
     /// releases the next queued message.
     private func finishClaudeTurn(_ result: ClaudeTurnResult) {
         claudeCLIStatus = nil
+        // Finished in a tab you weren't looking at.
+        if claudeTarget !== claudeActiveConversation { claudeTarget.hasUnseenCompletion = true }
         claudeSessionCostUSD += result.costUSD
         claudeSessionTokens  += result.outputTokens + result.inputTokens
 

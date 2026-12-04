@@ -309,6 +309,10 @@ final class AppState {
     /// conversation instead of the one on screen — how a background tab's
     /// events and late task results land in their own conversation.
     @ObservationIgnored var claudeConversationOverride: ClaudeConversation?
+    /// Sessions of closed tabs, newest last, for ⌘⇧T.
+    @ObservationIgnored var claudeClosedSessionIds: [String] = []
+    /// The last thing closed was a Claude tab, so ⌘⇧T reopens that.
+    @ObservationIgnored var claudeLastClosedWasConversation = false
 
     var claudeActiveConversation: ClaudeConversation {
         claudeConversations.first { $0.id == activeClaudeConversationId } ?? claudeConversations[0]
@@ -919,7 +923,9 @@ final class AppState {
     ) {
         self.fileService = fileService
         self.gitService = gitService
-        self.claudeConversations = [ClaudeConversation(service: claudeAgentService)]
+        let firstConversation = ClaudeConversation(service: claudeAgentService)
+        self.claudeConversations = [firstConversation]
+        self.activeClaudeConversationId = firstConversation.id
         self.claudeSessionStore = claudeSessionStore
         self.searchService = searchService
         self.settingsService = settingsService
@@ -1053,6 +1059,7 @@ final class AppState {
     /// tab in that same group if needed. Closing the secondary group's last
     /// tab collapses back to single-pane (plan.md item 22 point 4).
     func closeTab(_ id: UUID) {
+        claudeLastClosedWasConversation = false
         guard let side = side(ofTab: id) else { return }
 
         var groupTabs = tabs(in: side)
@@ -3697,7 +3704,12 @@ final class AppState {
         case .closeTab:
             if let id = focusedTab?.id { closeTab(id) }
         case .reopenClosedTab:
-            await reopenClosedTab()
+            // As the extension: only when a Claude tab was the last thing closed.
+            if claudeLastClosedWasConversation {
+                reopenClosedClaudeConversation()
+            } else {
+                await reopenClosedTab()
+            }
         case .showLocalHistory:
             await showLocalHistory()
         case .splitEditorRight:
@@ -3738,8 +3750,9 @@ final class AppState {
                 claudeFocusRequest += 1
             }
         case .claudeNewConversation:
+            // "Open in New Tab", as the extension's ⌘⇧Esc.
             showClaudePanel = true
-            newClaudeConversation()
+            openClaudeConversationTab()
             claudeFocusRequest += 1
         case .claudeInsertMention:
             attachFocusedEditorContext()

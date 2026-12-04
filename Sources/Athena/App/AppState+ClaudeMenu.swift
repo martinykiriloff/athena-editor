@@ -29,8 +29,8 @@ extension AppState {
         case .rewind:               claudeRewindPickerOpen = true
         case .exportConversation:   exportClaudeConversation()
         case .bookmarks:            claudeShowBookmarks.toggle()
-        case .clearConversation, .newConversation:
-            newClaudeConversation()
+        case .clearConversation:    newClaudeConversation()
+        case .newConversation:      openClaudeConversationTab()
         case .thinking:             setClaudeThinking(!claudeThinkingEnabled)
         case .focusView:            setClaudeFocusView(!claudeFocusView)
         case .instructions:         openClaudeCustomize(.memory)
