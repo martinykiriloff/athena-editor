@@ -1536,3 +1536,45 @@ struct ClaudeLaunchSettings: Sendable, Equatable {
         return (binary, arguments)
     }
 }
+
+// MARK: - Sign-in
+
+/// `claude auth status --json`: who the CLI is signed in as.
+struct ClaudeAuthStatus: Sendable, Equatable {
+    var loggedIn: Bool
+    var authMethod: String?
+    var email: String?
+    var orgName: String?
+    var subscriptionType: String?
+
+    init(loggedIn: Bool, authMethod: String? = nil, email: String? = nil,
+         orgName: String? = nil, subscriptionType: String? = nil) {
+        self.loggedIn = loggedIn
+        self.authMethod = authMethod
+        self.email = email
+        self.orgName = orgName
+        self.subscriptionType = subscriptionType
+    }
+
+    init?(json: JSONValue) {
+        guard let loggedIn = json["loggedIn"]?.boolValue else { return nil }
+        self.init(loggedIn: loggedIn,
+                  authMethod: json["authMethod"]?.stringValue,
+                  email: json["email"]?.stringValue,
+                  orgName: json["orgName"]?.stringValue,
+                  subscriptionType: json["subscriptionType"]?.stringValue)
+    }
+}
+
+/// Where the panel's sign-in screen is: choosing how, waiting for the
+/// browser (with the address to copy), or finishing.
+enum ClaudeLoginStep: Sendable, Equatable {
+    case choosing
+    case startingBrowser
+    case continueInBrowser(url: String)
+    case signingIn
+}
+
+enum ClaudeLoginMethod: Sendable, Equatable {
+    case claudeAi, console
+}

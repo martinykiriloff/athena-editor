@@ -186,3 +186,47 @@ struct ClaudeShortcutSettingsTests {
         #expect(state.statusMessage == "No closed editors to reopen")
     }
 }
+
+@Suite("Claude sign-in")
+@MainActor
+struct ClaudeSignInTests {
+
+    /// `claude auth status --json` as 2.1.337 prints it (values changed).
+    @Test func readsAuthStatus() throws {
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"dev@example.com","orgName":"Example","subscriptionType":"max"}"#.utf8))
+        let status = try #require(ClaudeAuthStatus(json: json))
+        #expect(status == ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai", email: "dev@example.com",
+                                           orgName: "Example", subscriptionType: "max"))
+        #expect(ClaudeAuthStatus(json: .object([:])) == nil)
+        let out = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"loggedIn":false,"authMethod":"none"}"#.utf8))
+        #expect(ClaudeAuthStatus(json: out)?.loggedIn == false)
+        // Pretty-printed, as the CLI prints it.
+        #expect(AppState.jsonOutput("{\n  \"loggedIn\": true\n}\n")?["loggedIn"]?.boolValue == true)
+    }
+
+    @Test func pastedCodeSplitsAtTheFirstHash() {
+        #expect(AppState.splitSignInCode(" abc#xyz ")! == ("abc", "xyz"))
+        #expect(AppState.splitSignInCode("abc")! == ("abc", ""))
+        #expect(AppState.splitSignInCode("a#b#c")! == ("a", "b#c"))
+        #expect(AppState.splitSignInCode("  ") == nil)
+    }
+
+    @Test func menuOffersSwitchAccountAndSignOutWhenSignedIn() {
+        let signedOut = ClaudeCommandMenu.items(thinkingOn: false, focusViewOn: false, cliCommands: []).map(\.label)
+        #expect(signedOut.contains("Switch account"))
+        #expect(!signedOut.contains("Sign out"))
+        let signedIn = ClaudeCommandMenu.items(thinkingOn: false, focusViewOn: false, cliCommands: [], signedIn: true)
+        #expect(signedIn.first { $0.label == "Sign out" }?.section == .settings)
+    }
+
+    @Test func slashLoginShowsTheSignInScreen() {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        state.sendClaudeMessage("/login")
+        #expect(state.claudeLoginStep == .choosing)
+        #expect(state.claudeTimeline.isEmpty, "handled by the panel, not sent")
+        state.claudeAuthStatus = ClaudeAuthStatus(loggedIn: true)
+        state.dismissClaudeLogin()
+        #expect(state.claudeLoginStep == nil)
+    }
+}

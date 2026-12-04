@@ -17,7 +17,8 @@ extension AppState {
             fastModeAvailable: claudeCurrentModel?.supportsFastMode == true,
             mcpServers: claudeMCPServers.isEmpty
                 ? (claudeSessionInfo?.mcpServers.map(\.name) ?? [])
-                : claudeMCPServers.map(\.name)
+                : claudeMCPServers.map(\.name),
+            signedIn: claudeAuthStatus?.loggedIn == true
         )
     }
 
@@ -33,6 +34,8 @@ extension AppState {
         case .newConversation:      openClaudeConversationTab()
         case .thinking:             setClaudeThinking(!claudeThinkingEnabled)
         case .focusView:            setClaudeFocusView(!claudeFocusView)
+        case .switchAccount:        showClaudeLogin()
+        case .signOut:              signOutOfClaude()
         case .instructions:         openClaudeCustomize(.memory)
         case .hooks:                openClaudeCustomize(.hooks)
         case .memory:               openClaudeCustomize(.memory)

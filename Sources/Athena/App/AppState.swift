@@ -367,6 +367,14 @@ final class AppState {
     /// ⇧⌘T reopens a just-closed Claude tab (VS Code's
     /// `enableReopenClosedSessionShortcut`, on by default).
     var claudeReopenClosedSessionShortcut: Bool = true
+    /// Who the CLI is signed in as (`claude auth status`); nil until asked.
+    var claudeAuthStatus: ClaudeAuthStatus?
+    /// The sign-in screen, when it shows (signed out, or Switch account).
+    var claudeLoginStep: ClaudeLoginStep?
+    var claudeLoginError: String?
+    @ObservationIgnored var claudeLoginTask: Task<Void, Never>?
+    /// Never offer the sign-in screen by itself (VS Code's `disableLoginPrompt`).
+    var claudeDisableLoginPrompt: Bool = false
     /// Executable that launches the CLI (VS Code's `claudeProcessWrapper`).
     var claudeProcessWrapper: String = ""
     var claudeLaunchSettings: ClaudeLaunchSettings {
@@ -1530,6 +1538,7 @@ final class AppState {
         async let cpw = settingsService.value(for: "claudeProcessWrapper", default: "")
         async let cncs = settingsService.value(for: "claudeNewConversationShortcut", default: false)
         async let crcs = settingsService.value(for: "claudeReopenClosedSessionShortcut", default: true)
+        async let cdlp = settingsService.value(for: "claudeDisableLoginPrompt", default: false)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1571,6 +1580,7 @@ final class AppState {
         claudeProcessWrapper = await cpw
         claudeNewConversationShortcut = await cncs
         claudeReopenClosedSessionShortcut = await crcs
+        claudeDisableLoginPrompt = await cdlp
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

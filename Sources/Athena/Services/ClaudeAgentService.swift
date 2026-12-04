@@ -402,6 +402,36 @@ actor ClaudeAgentService {
         try await request(subtype: "get_sandbox_dialog", fields: [:])
     }
 
+    // MARK: - Sign-in
+
+    /// Starts the CLI's browser sign-in (`claude_authenticate`): the URL to
+    /// show for copying, and the one to open.
+    func authenticate(withClaudeAi: Bool) async throws -> (manualURL: String, automaticURL: String) {
+        let reply = try await request(subtype: "claude_authenticate", fields: ["loginWithClaudeAi": withClaudeAi])
+        guard let manual = reply["manualUrl"]?.stringValue, let automatic = reply["automaticUrl"]?.stringValue else {
+            throw ClaudeAgentError.requestFailed("Claude Code didn't return a sign-in address.")
+        }
+        return (manual, automatic)
+    }
+
+    /// Returns once the browser sign-in finishes (`claude_oauth_wait_for_completion`);
+    /// no time limit. Cancelling the task stops waiting, as the extension's
+    /// Back does — the CLI is not told.
+    func waitForSignIn() async throws {
+        let requestId = nextRequestId()
+        try await withTaskCancellationHandler {
+            _ = try await request(subtype: "claude_oauth_wait_for_completion", fields: [:],
+                                  requestId: requestId, timeout: nil)
+        } onCancel: {
+            Task { await self.failRequest(requestId, CancellationError()) }
+        }
+    }
+
+    /// A code pasted from the sign-in page (`claude_oauth_callback`).
+    func submitSignInCode(_ code: String, state: String) async throws {
+        _ = try await request(subtype: "claude_oauth_callback", fields: ["authorizationCode": code, "state": state])
+    }
+
     /// Picks up plugin changes in the running session.
     func reloadPlugins() async throws {
         _ = try await request(subtype: "reload_plugins", fields: [:])
@@ -479,13 +509,23 @@ actor ClaudeAgentService {
 
     /// Sends a control request and waits for its `control_response`.
     private func request(subtype: String, fields: [String: Any]) async throws -> JSONValue {
-        guard stdinHandle != nil else { throw ClaudeAgentError.notRunning }
+        try await request(subtype: subtype, fields: fields, requestId: nextRequestId(), timeout: Self.requestTimeout)
+    }
+
+    private func nextRequestId() -> String {
         controlRequestCounter += 1
-        let requestId = "athena-req-\(controlRequestCounter)"
+        return "athena-req-\(controlRequestCounter)"
+    }
+
+    /// `timeout: nil` waits as long as the CLI takes (a browser sign-in).
+    private func request(subtype: String, fields: [String: Any], requestId: String,
+                         timeout limit: Duration?) async throws -> JSONValue {
+        guard stdinHandle != nil else { throw ClaudeAgentError.notRunning }
 
         let timeout = Task { [weak self] in
+            guard let limit else { return }
             let clock = ContinuousClock()
-            try? await clock.sleep(until: clock.now + Self.requestTimeout)
+            try? await clock.sleep(until: clock.now + limit)
             guard !Task.isCancelled else { return }
             await self?.failRequest(requestId, ClaudeAgentError.requestTimedOut(subtype))
         }

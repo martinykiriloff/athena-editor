@@ -26,19 +26,26 @@ struct ClaudePanel: View {
             if appState.claudeConversations.count > 1 {
                 ClaudeTabBar()
             }
-            if appState.claudeSessionManagerOpen {
-                ClaudeSessionManager()
+            if appState.claudeLoginStep != nil {
+                // Signed out, or Switch account: the sign-in screen stands
+                // in for the conversation, as in the extension.
+                ClaudeLoginView()
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
-                if appState.claudeShowBookmarks {
-                    ClaudeBookmarksPane()
+                if appState.claudeSessionManagerOpen {
+                    ClaudeSessionManager()
+                        .frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    if appState.claudeShowBookmarks {
+                        ClaudeBookmarksPane()
+                    }
+                    timeline
                 }
-                timeline
+                if appState.claudeSideQuestionOpen {
+                    ClaudeSideQuestionPane()
+                }
+                composer
             }
-            if appState.claudeSideQuestionOpen {
-                ClaudeSideQuestionPane()
-            }
-            composer
         }
         .sheet(isPresented: Binding(
             get: { appState.claudeFeedbackFormOpen },
@@ -132,6 +139,7 @@ struct ClaudePanel: View {
             if appState.claudeSessionInfo == nil && appState.claudeEventTask == nil {
                 appState.startClaudeSession()
             }
+            if appState.claudeAuthStatus == nil { appState.refreshClaudeAuthStatus() }
         }
         .onAppear { appState.claudeFinishedWhileHidden = false }
         .onChange(of: appState.claudeFocusRequest) { _, _ in inputFocused = true }

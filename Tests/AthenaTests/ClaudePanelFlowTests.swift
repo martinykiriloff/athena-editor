@@ -403,4 +403,18 @@ struct ClaudePanelFlowTests {
         }
         #expect(state.claudePluginsError == nil, "\(state.claudePluginsError ?? "")")
     }
+
+    /// Who the CLI is signed in as — `claude auth status --json`, read only.
+    @Test func authStatusLoads() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        state.refreshClaudeAuthStatus()
+        try await waitFor("the auth status", timeout: .seconds(30)) { state.claudeAuthStatus != nil }
+        if state.claudeAuthStatus?.loggedIn == true {
+            #expect(state.claudeLoginStep == nil)
+        } else {
+            #expect(state.claudeLoginStep == .choosing)
+        }
+    }
 }

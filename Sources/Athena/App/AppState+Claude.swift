@@ -159,6 +159,11 @@ extension AppState {
         guard account != activeClaudeAccount else { return }
         activeClaudeAccount = account
         newClaudeConversation()
+        // The other root may be signed out: ask again.
+        claudeLoginTask?.cancel()
+        claudeLoginStep = nil
+        claudeAuthStatus = nil
+        refreshClaudeAuthStatus()
     }
 
     /// Switches models mid-conversation — no restart, matching the CLI's
@@ -468,6 +473,12 @@ extension AppState {
             return true
         case "/new":
             openClaudeConversationTab()
+            return true
+        case "/login":
+            showClaudeLogin()
+            return true
+        case "/logout":
+            signOutOfClaude()
             return true
         case "/btw":
             claudeSideQuestionOpen = true

@@ -32,7 +32,7 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case status, outputStyles, instructions, openInTerminal, mcpServers, permissions
     case hooks, memory, slashCommands, sandbox, plugins
     case mcpServer(String)
-    case generalConfig, focusView
+    case generalConfig, focusView, switchAccount, signOut
     case helpDocs
     case feedback, sideQuestion
 }
@@ -70,7 +70,8 @@ enum ClaudeCommandMenu {
 
     static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand],
                       effortLevel: String? = nil, effortAvailable: Bool = false,
-                      fastModeAvailable: Bool = false, mcpServers: [String] = []) -> [ClaudeMenuItem] {
+                      fastModeAvailable: Bool = false, mcpServers: [String] = [],
+                      signedIn: Bool = false) -> [ClaudeMenuItem] {
         func action(_ section: ClaudeMenuSection, _ label: String, _ detail: String, _ action: ClaudeMenuAction,
                     isOn: Bool? = nil) -> ClaudeMenuItem {
             ClaudeMenuItem(id: "action:\(label)", section: section, label: label, detail: detail,
@@ -104,12 +105,16 @@ enum ClaudeCommandMenu {
 
             action(.settings, "General config…", "Open Claude Code Extension configuration", .generalConfig),
             action(.settings, "Focus view", "Show only your prompts and Claude's responses", .focusView, isOn: focusViewOn),
+            action(.settings, "Switch account", "Log in with a different account", .switchAccount),
 
             action(.slashCommands, "/btw", "Ask a quick side question without interrupting the main conversation", .sideQuestion),
             action(.slashCommands, "/feedback", "Send feedback to Anthropic or report a bug", .feedback),
 
             action(.support, "View help docs", "Open help documentation", .helpDocs),
         ]
+        if signedIn {
+            items.append(action(.settings, "Sign out", "Sign out of Claude on this computer", .signOut))
+        }
         if effortAvailable {
             // Picking it moves to the next level; the menu stays open.
             items.append(ClaudeMenuItem(id: "action:Effort", section: .model,
@@ -125,7 +130,8 @@ enum ClaudeCommandMenu {
                            detail: "Open MCP server details", kind: .action(.mcpServer(name)))
         }
         // The CLI's own commands, except those the panel answers itself.
-        let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind", "btw"]
+        let local: Set<String> = ["feedback", "bug", "clear", "new", "plan", "copy", "export", "rewind", "btw",
+                                  "login", "logout"]
         items += cliCommands.filter { !local.contains($0.name) }.map { command in
             ClaudeMenuItem(id: "command:\(command.name)", section: .slashCommands, label: command.trigger,
                            detail: command.description, kind: .command(command))

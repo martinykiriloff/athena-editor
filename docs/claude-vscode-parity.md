@@ -126,7 +126,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Bypass mode only when allowed (setting) | ✅ | — |
 | Initial permission mode (setting) | ✅ | — |
 | Open Claude in the terminal | ✅ | — |
-| Show logs; logout / login | ❌ | `claude_authenticate` |
+| Sign-in screen (Claude.ai subscription / Console / third-party docs; Continue in browser; pasted code); Switch account; Sign out; `/login` `/logout`; never-prompt setting | ✅ (request shapes checked against claude 2.1.337; a full browser sign-in and a real sign-out were not run, as they replace or remove the machine's credentials) | `claude_authenticate`, `claude_oauth_wait_for_completion`, `claude_oauth_callback`, `claude auth status/logout` |
+| Show logs | ❌ | — |
 | Onboarding checklist / walkthrough | ❌ | — |
 | Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |
 | Open in another VS Code window, Claude Desktop; marketplace review prompt; Python env | ➖ | — |
