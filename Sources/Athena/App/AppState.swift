@@ -367,6 +367,9 @@ final class AppState {
     /// ⇧⌘T reopens a just-closed Claude tab (VS Code's
     /// `enableReopenClosedSessionShortcut`, on by default).
     var claudeReopenClosedSessionShortcut: Bool = true
+    /// A restored tab whose turn was cut off continues it (VS Code's
+    /// `continueAfterReload`).
+    var claudeContinueAfterReload: Bool = true
     /// @-mentions skip what .gitignore ignores (VS Code's `respectGitIgnore`).
     var claudeRespectGitIgnore: Bool = true
     /// What an @-mention offers: ripgrep's list (files and folders), else
@@ -1558,6 +1561,7 @@ final class AppState {
         async let crcs = settingsService.value(for: "claudeReopenClosedSessionShortcut", default: true)
         async let cdlp = settingsService.value(for: "claudeDisableLoginPrompt", default: false)
         async let crgi = settingsService.value(for: "claudeRespectGitIgnore", default: true)
+        async let ccar = settingsService.value(for: "claudeContinueAfterReload", default: true)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
         async let csvr = settingsService.value(for: "claudeSpinnerVerbsReplace", default: false)
@@ -1601,6 +1605,7 @@ final class AppState {
         claudeReopenClosedSessionShortcut = await crcs
         claudeDisableLoginPrompt = await cdlp
         claudeRespectGitIgnore = await crgi
+        claudeContinueAfterReload = await ccar
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs
         claudeSpinnerVerbsReplace = await csvr

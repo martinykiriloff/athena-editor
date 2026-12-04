@@ -33,6 +33,14 @@ extension AppState {
 
         var snap = SessionSnapshot()
         snap.workspacePath = workspace?.rootURL.path
+        let claudeTabs = claudeConversations.filter { $0.claudeLastSessionId != nil && !$0.claudeTimeline.isEmpty }
+        if !claudeTabs.isEmpty {
+            snap.claudeTabs = claudeTabs.map {
+                ClaudeTabState(sessionId: $0.claudeLastSessionId ?? "", customTitle: $0.customTitle,
+                               wasRunning: $0.claudeIsStreaming)
+            }
+            snap.claudeActiveIndex = claudeTabs.firstIndex { $0.id == activeClaudeConversationId }
+        }
         let primary = openTabs.filter(keep)
         snap.primaryTabs = primary.map(state)
         snap.primaryActiveIndex = primary.firstIndex { $0.id == activeTabId }
@@ -134,6 +142,10 @@ extension AppState {
                 try? await self.lspManager.startServer(for: language, workspaceURL: workspace.rootURL)
                 await self.lspManager.didOpen(fileURL: url, content: content)
             }
+        }
+
+        if let claudeTabs = snap.claudeTabs, !claudeTabs.isEmpty {
+            await restoreClaudeTabs(claudeTabs, activeIndex: snap.claudeActiveIndex)
         }
 
         if !changed.isEmpty {

@@ -211,3 +211,73 @@ struct ClaudeThinkingHeaderTests {
         #expect(fold.summary == "Thought for 1s")
     }
 }
+
+@Suite("Claude tabs across a relaunch")
+@MainActor
+struct ClaudeRelaunchTests {
+
+    @Test func snapshotKeepsTabsWithAConversation() throws {
+        let state = AppState()
+        let first = state.claudeActiveConversation
+        first.claudeLastSessionId = "s1"
+        first.claudeTimeline = [.init(id: "u", kind: .user(text: "hi", attachments: [], contexts: []))]
+        first.claudeIsStreaming = true
+        first.customTitle = "Checkout bug"
+        let empty = ClaudeConversation()
+        state.claudeConversations.append(empty)
+
+        let snap = state.makeSessionSnapshot()
+        #expect(snap.claudeTabs == [ClaudeTabState(sessionId: "s1", customTitle: "Checkout bug", wasRunning: true)])
+        #expect(snap.claudeActiveIndex == 0)
+
+        // Older snapshots have no Claude tabs and still load.
+        let old = try JSONDecoder().decode(SessionSnapshot.self, from: Data(#"{"version":1,"primaryTabs":[],"secondaryFocused":false}"#.utf8))
+        #expect(old.claudeTabs == nil)
+        first.claudeIsStreaming = false
+    }
+
+    @Test func onlyARestoredTurnGetsTheResumeVariables() {
+        var config = ClaudeAgentConfig()
+        config.resumeSessionId = "s1"
+        config.launch = ClaudeLaunchSettings(environmentVariables: [.init(name: "CLAUDE_CODE_RESUME_INTERRUPTED_TURN", value: "1")])
+        #expect(ClaudeAgentService.environment(for: config, extraPaths: [])["CLAUDE_CODE_RESUME_INTERRUPTED_TURN"] == "1",
+                "the user's own variables still apply")
+        config.launch = ClaudeLaunchSettings()
+        #expect(ClaudeAgentService.environment(for: config, extraPaths: [])["CLAUDE_CODE_RESUME_INTERRUPTED_TURN"] == nil)
+        config.continueInterruptedTurn = true
+        let env = ClaudeAgentService.environment(for: config, extraPaths: [])
+        #expect(env["CLAUDE_CODE_RESUME_INTERRUPTED_TURN"] == "1")
+        #expect(env["CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS"] == "3600000")
+    }
+
+    /// Idle tabs come back without starting a CLI; each resumes its own
+    /// session when used, even before its history has loaded.
+    @Test func idleTabsComeBackOnTheirSessions() async {
+        let state = AppState()
+        state.claudeRecentSessions = [ClaudeStoredSession(id: "placeholder", cwd: "/", title: "", modifiedAt: .now)]
+        await state.restoreClaudeTabs([ClaudeTabState(sessionId: "a"), ClaudeTabState(sessionId: "b", customTitle: "Bug 412")],
+                                      activeIndex: 1)
+        #expect(state.claudeConversations.count == 2)
+        #expect(state.claudeConversations.allSatisfy { $0.claudeEventTask == nil })
+        #expect(state.claudeActiveConversation.customTitle == "Bug 412")
+        #expect(state.claudeResumableSessionId == "b")
+        state.withClaudeConversation(state.claudeConversations[0]) {
+            #expect(state.claudeResumableSessionId == "a")
+        }
+    }
+}
+
+@Suite("Claude turns the CLI starts")
+@MainActor
+struct ClaudeCLIStartedTurnTests {
+
+    @Test func aContinuedTurnShowsAsRunningUntilItsResult() {
+        let state = AppState()
+        state.claudeEventTask = Task {}
+        #expect(!state.claudeIsStreaming)
+        state.apply(.textUpdated(blockId: "b", text: "eighty-one", parentToolUseId: nil))
+        #expect(state.claudeIsStreaming)
+        state.apply(.turnResult(ClaudeTurnResult(subtype: "success", durationMs: 10, numTurns: 1)))
+        #expect(!state.claudeIsStreaming)
+    }
+}

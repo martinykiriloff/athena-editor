@@ -616,6 +616,12 @@ struct SettingsView: View {
                         appState.persistSetting(v, for: "claudeReopenClosedSessionShortcut")
                     }
             }
+            SettingRow("Continue After Reload") {
+                Toggle("Continue After Reload", isOn: Bindable(appState).claudeContinueAfterReload)
+                    .onChange(of: appState.claudeContinueAfterReload) { _, v in
+                        appState.persistSetting(v, for: "claudeContinueAfterReload")
+                    }
+            }
             SettingRow("Respect .gitignore in @-Mentions") {
                 Toggle("Respect .gitignore in @-Mentions", isOn: Bindable(appState).claudeRespectGitIgnore)
                     .onChange(of: appState.claudeRespectGitIgnore) { _, v in
@@ -1023,7 +1029,7 @@ enum SettingsIndex {
                  "Autosave Before Claude Reads or Writes", "Use Ctrl/Cmd+Enter to Send",
                  "Show Message Timestamps", "Focus View", "Scroll to Bottom on Send", "Spinner Verbs",
                  "Use Only My Spinner Verbs", "Use ⌘N for a New Conversation", "Use ⇧⌘T to Reopen a Closed Claude Tab",
-                 "Respect .gitignore in @-Mentions", "Never Prompt for Sign-in", "Environment Variables",
+                 "Continue After Reload", "Respect .gitignore in @-Mentions", "Never Prompt for Sign-in", "Environment Variables",
                  "Claude Process Wrapper"])
 
     static func languageServerLabel(_ language: Language) -> String { "\(language.displayName) Server" }

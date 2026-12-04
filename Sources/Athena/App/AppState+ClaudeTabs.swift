@@ -103,3 +103,63 @@ extension AppState {
     /// Something in any tab waits for you (the activity bar's blue dot).
     var claudeAnyNeedsInput: Bool { claudeConversations.contains { $0.needsInput } }
 }
+
+// MARK: - Restore after relaunch
+
+extension AppState {
+
+    /// Reopens the Claude tabs a snapshot held, each on its own session with
+    /// its history. A tab whose turn was running starts at once and may
+    /// continue that turn — at most twice per session until a turn
+    /// completes, as the extension allows.
+    func restoreClaudeTabs(_ tabs: [ClaudeTabState], activeIndex: Int?) async {
+        guard claudeConversations.allSatisfy({ $0.claudeTimeline.isEmpty }) else { return }
+        let savedReruns: [String: Int] = await settingsService.value(for: "claudeContinueReruns", default: [:])
+        var reruns = savedReruns
+        if claudeRecentSessions.isEmpty { await loadClaudeRecentSessions(limit: 500) }
+
+        var restored: [ClaudeConversation] = []
+        for (index, state) in tabs.enumerated() where !state.sessionId.isEmpty {
+            let conversation: ClaudeConversation
+            if index == 0, let first = claudeConversations.first {
+                conversation = first
+            } else {
+                conversation = ClaudeConversation()
+                conversation.claudeModel = claudeActiveConversation.claudeModel
+                conversation.claudeModels = claudeActiveConversation.claudeModels
+                conversation.claudePermissionMode = claudeInitialPermissionMode
+                claudeConversations.append(conversation)
+            }
+            conversation.customTitle = state.customTitle
+            conversation.claudeLastSessionId = state.sessionId
+            conversation.claudeRestoredSessionId = state.sessionId
+
+            // Started first: a start supersedes a history load begun before it.
+            let continuing = state.wasRunning && claudeContinueAfterReload && (reruns[state.sessionId] ?? 0) < 2
+            if continuing { reruns[state.sessionId, default: 0] += 1 }
+            if state.wasRunning {
+                withClaudeConversation(conversation) {
+                    startClaudeSession(resuming: state.sessionId, continuingInterruptedTurn: continuing)
+                }
+            }
+            if let session = claudeRecentSessions.first(where: { $0.id == state.sessionId }) {
+                withClaudeConversation(conversation) { loadClaudeHistory(of: session) }
+            }
+            restored.append(conversation)
+        }
+        if let activeIndex, restored.indices.contains(activeIndex) {
+            activeClaudeConversationId = restored[activeIndex].id
+        }
+        if reruns != savedReruns { try? await settingsService.setValue(reruns, for: "claudeContinueReruns") }
+    }
+
+    /// A finished turn resets the session's rerun allowance.
+    func claudeTurnCompleted(in sessionId: String) {
+        let settings = settingsService
+        Task {
+            var reruns: [String: Int] = await settings.value(for: "claudeContinueReruns", default: [:])
+            guard reruns.removeValue(forKey: sessionId) != nil else { return }
+            try? await settings.setValue(reruns, for: "claudeContinueReruns")
+        }
+    }
+}

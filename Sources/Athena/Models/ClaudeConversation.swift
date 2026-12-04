@@ -116,6 +116,9 @@ final class ClaudeConversation: Identifiable {
     /// The CLI's guess at the next prompt; shown in an empty composer while
     /// Claude is idle, Tab takes it. Cleared on send and restart.
     var claudePromptSuggestion: String?
+    /// Reopened after a relaunch: the session to carry on in, even before
+    /// its history has loaded.
+    var claudeRestoredSessionId: String?
     /// The thinking block being written: the CLI's token estimate so far.
     var claudeThinkingTokenEstimate: Int?
     var claudeMCPServers: [ClaudeMCPServer] = []

@@ -140,7 +140,8 @@ struct ClaudePanel: View {
             // command palette and session info are populated before the user
             // types anything.
             if appState.claudeSessionInfo == nil && appState.claudeEventTask == nil {
-                appState.startClaudeSession()
+                // A restored tab carries on in its own session.
+                appState.startClaudeSession(resuming: appState.claudeResumableSessionId)
             }
             if appState.claudeAuthStatus == nil { appState.refreshClaudeAuthStatus() }
         }

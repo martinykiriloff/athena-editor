@@ -18,7 +18,8 @@ extension AppState {
     ///
     /// - Parameter resuming: a prior CLI session id to continue instead of
     ///   starting a fresh conversation.
-    func startClaudeSession(resuming sessionId: String? = nil, forkingAt forkPoint: String? = nil) {
+    func startClaudeSession(resuming sessionId: String? = nil, forkingAt forkPoint: String? = nil,
+                            continuingInterruptedTurn: Bool = false) {
         claudeEventTask?.cancel()
         claudeEventTask = nil
         claudePromptSuggestion = nil
@@ -34,7 +35,8 @@ extension AppState {
             resumeAtMessageId: forkPoint,
             // The panel answers every hook_callback (AppState+ClaudeIDEHooks).
             registerIDEHooks: true,
-            launch: claudeLaunchSettings
+            launch: claudeLaunchSettings,
+            continueInterruptedTurn: continuingInterruptedTurn
         )
         let thinkingEnabled = claudeThinkingEnabled
 
@@ -145,12 +147,13 @@ extension AppState {
         claudeAgentTasks = []
         claudeSideThread = []
         claudeSideQuestionOpen = false
+        claudeTarget.claudeRestoredSessionId = nil
     }
 
     /// The conversation to resume when a message arrives with no process
     /// running — `nil` when the panel is empty and a fresh start is right.
     var claudeResumableSessionId: String? {
-        claudeTimeline.isEmpty ? nil : claudeLastSessionId
+        claudeTimeline.isEmpty ? claudeTarget.claudeRestoredSessionId : claudeLastSessionId
     }
 
     /// Switches the active Claude account. Each account is a separate CLI
@@ -1043,9 +1046,11 @@ extension AppState {
             claudeTimeline[index].messageUuid = uuid
 
         case .textUpdated(let blockId, let text, let parent):
+            noteClaudeTurnRunning()
             upsertClaudeTextBlock(blockId: blockId, text: text, parent: parent, isThinking: false)
 
         case .thinkingUpdated(let blockId, let text, let parent):
+            noteClaudeTurnRunning()
             upsertClaudeTextBlock(blockId: blockId, text: text, parent: parent, isThinking: true)
 
         case .blockFinished(let blockId):
@@ -1063,6 +1068,7 @@ extension AppState {
             }
 
         case .toolStarted(let id, let name, let parent):
+            noteClaudeTurnRunning()
             guard claudeToolIndex[id] == nil else { return }
             let itemId = "tool:\(id)"
             claudeToolIndex[id] = itemId
@@ -1122,7 +1128,16 @@ extension AppState {
 
         case .turnResult(let result):
             finishClaudeTurn(result)
+            if let sessionId = claudeLastSessionId { claudeTurnCompleted(in: sessionId) }
         }
+    }
+
+    /// A turn the CLI began itself — a cut-off turn it continues after a
+    /// relaunch — shows as running (working indicator, Stop) like one you
+    /// sent. Its result ends it as usual.
+    private func noteClaudeTurnRunning() {
+        guard !claudeIsStreaming else { return }
+        claudeIsStreaming = true
     }
 
     // MARK: - Timeline helpers

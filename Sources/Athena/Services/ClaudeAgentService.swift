@@ -28,6 +28,9 @@ struct ClaudeAgentConfig: Sendable {
     var registerIDEHooks: Bool = false
     /// Extra environment and the process wrapper (settings).
     var launch = ClaudeLaunchSettings()
+    /// With `resumeSessionId`: let the CLI continue a turn the last process
+    /// didn't finish (the extension's continueAfterReload).
+    var continueInterruptedTurn = false
 }
 
 // MARK: - Errors
@@ -723,6 +726,13 @@ actor ClaudeAgentService {
         // Questions may carry a markdown preview per option, as the
         // extension asks for (toolConfig.askUserQuestion.previewFormat).
         env["CLAUDE_CODE_QUESTION_PREVIEW_FORMAT"] = "markdown"
+        // Only the extension's own reruns resume a turn, never a stray
+        // variable from the environment.
+        for key in env.keys where key.uppercased().hasPrefix("CLAUDE_CODE_RESUME_") { env[key] = nil }
+        if config.continueInterruptedTurn, config.resumeSessionId != nil {
+            env["CLAUDE_CODE_RESUME_INTERRUPTED_TURN"] = "1"
+            env["CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS"] = "3600000"
+        }
         // The user's variables win over Athena's, as in the extension. The
         // "work" account is a second CLI config root (as the `claude-work`
         // shell function does), and it wins over theirs.

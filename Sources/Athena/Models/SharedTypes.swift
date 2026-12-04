@@ -1166,10 +1166,21 @@ struct SessionSnapshot: Codable, Sendable, Equatable {
     var secondaryTabs: [SessionTabState]?
     var secondaryActiveIndex: Int?
     var secondaryFocused: Bool = false
+    /// Claude tabs with a conversation; nil in older snapshots.
+    var claudeTabs: [ClaudeTabState]? = nil
+    var claudeActiveIndex: Int? = nil
 
     var isEmpty: Bool {
         workspacePath == nil && primaryTabs.isEmpty && (secondaryTabs ?? []).isEmpty
     }
+}
+
+/// One Claude tab in a `SessionSnapshot`: its session, its name, and
+/// whether a turn was running (so the CLI may continue it).
+struct ClaudeTabState: Codable, Sendable, Equatable {
+    var sessionId: String
+    var customTitle: String?
+    var wasRunning: Bool = false
 }
 
 // MARK: - Git

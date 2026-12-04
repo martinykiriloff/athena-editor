@@ -86,7 +86,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Reopen closed session (⌘⇧T, only when a Claude tab was closed last) | ✅ | — |
 | New conversation in a new tab (⇧⌘Esc, header, menu, /new; ⌘N when the setting is on); Clear conversation in place; ⇧⌘T reopen setting | ✅ | — |
 | Resume past conversation | ✅ | `--resume` |
-| Continue after reload (setting) | 🟡 | — |
+| Continue after reload (setting); Claude tabs come back after a relaunch | ✅ (tabs saved with the editor's session; a tab cut off mid-turn resumes with `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` — checked live: the CLI continued a killed turn — at most twice until a turn completes) | env |
 | Worktrees: create, start a session in one | ❌ | git |
 | Account & usage: 5-hour and weekly limits ("What's contributing" attribution not yet) | 🟡 | `get_usage` |
 
