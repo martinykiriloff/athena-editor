@@ -102,6 +102,7 @@ struct ClaudePluginsDialogView: View {
     @State private var tab = "installed"
     @State private var search = ""
     @State private var scope = "user"
+    @State private var marketplaceSource = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -114,9 +115,12 @@ struct ClaudePluginsDialogView: View {
             Picker("", selection: $tab) {
                 Text("Installed").tag("installed")
                 Text("Available").tag("available")
+                Text("Marketplaces").tag("marketplaces")
             }
             .pickerStyle(.segmented).labelsHidden()
-            TextField("Search plugins…", text: $search).textFieldStyle(.roundedBorder)
+            if tab != "marketplaces" {
+                TextField("Search plugins…", text: $search).textFieldStyle(.roundedBorder)
+            }
             if let error = appState.claudePluginsError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.red).textSelection(.enabled)
             }
@@ -146,13 +150,66 @@ struct ClaudePluginsDialogView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 5) {
-                    if tab == "installed" { installed } else { available }
+                    switch tab {
+                    case "installed":    installed
+                    case "marketplaces": marketplaces
+                    default:             available
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(18)
         .frame(width: 560, height: 560)
+    }
+
+    @ViewBuilder
+    private var marketplaces: some View {
+        HStack {
+            TextField("GitHub owner/repo, git URL, URL or path", text: $marketplaceSource)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(addMarketplace)
+            if let busy = appState.claudeMarketplaceBusy[""] {
+                Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
+            } else {
+                Button("Add marketplace", action: addMarketplace)
+                    .disabled(marketplaceSource.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .controlSize(.small)
+        if let error = appState.claudeMarketplaceError {
+            Text(error).font(.system(size: 11)).foregroundStyle(.red).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if appState.claudeMarketplaces.isEmpty {
+            Text("No marketplaces added.").font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+        ForEach(appState.claudeMarketplaces) { marketplace in
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(marketplace.name).font(.system(size: 12, weight: .medium))
+                    Text(marketplace.location).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Spacer()
+                if let busy = appState.claudeMarketplaceBusy[marketplace.name] {
+                    Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
+                } else {
+                    Button("Refresh") { appState.refreshClaudeMarketplace(marketplace.name) }
+                        .help("Download the marketplace's latest list")
+                    Button("Remove", role: .destructive) { appState.removeClaudeMarketplace(marketplace.name) }
+                }
+            }
+            .controlSize(.small)
+            .padding(6)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+        }
+    }
+
+    private func addMarketplace() {
+        let source = marketplaceSource
+        marketplaceSource = ""
+        appState.addClaudeMarketplace(source)
     }
 
     private func matches(_ text: String) -> Bool {

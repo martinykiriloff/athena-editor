@@ -622,6 +622,10 @@ final class AppState {
     var claudePluginBusy: [String: String] = [:]
     var claudePluginPendingCommand: ClaudePluginPendingCommand?
     var claudePluginsNeedRestart: Bool = false
+    /// `claude plugin marketplace list`, and what each row is doing now.
+    var claudeMarketplaces: [ClaudeMarketplace] = []
+    var claudeMarketplaceBusy: [String: String] = [:]
+    var claudeMarketplaceError: String?
     /// The permission rules dialog.
     var claudePermissionsDialogOpen: Bool = false
     var claudePermissionRules: ClaudePermissionRules?

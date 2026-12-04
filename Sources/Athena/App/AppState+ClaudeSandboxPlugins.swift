@@ -48,7 +48,56 @@ extension AppState {
     func openClaudePlugins() {
         claudePluginsOpen = true
         claudePluginsError = nil
+        claudeMarketplaceError = nil
         refreshClaudePlugins()
+        refreshClaudeMarketplaces()
+    }
+
+    // MARK: Marketplaces
+
+    func refreshClaudeMarketplaces() {
+        Task {
+            guard let output = try? await claudeCLICommandService.run(
+                ["plugin", "marketplace", "list", "--json"], in: workspace?.rootURL,
+                account: activeClaudeAccount, launch: claudeLaunchSettings)
+            else { return }
+            claudeMarketplaces = ClaudeMarketplace.list(Self.jsonOutput(output))
+        }
+    }
+
+    /// `claude plugin marketplace add <source>`: a GitHub owner/repo, a git
+    /// URL, a URL or path to a marketplace.json, or a folder.
+    func addClaudeMarketplace(_ source: String) {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        runClaudeMarketplaceCommand(["add", trimmed], busyKey: "", label: "Adding…",
+                                    failure: "This marketplace wasn't added. Check that it's a GitHub owner/repo, a git URL, a URL or path to a marketplace.json file, or a folder that exists.")
+    }
+
+    func refreshClaudeMarketplace(_ name: String) {
+        runClaudeMarketplaceCommand(["update", name], busyKey: name, label: "Refreshing…",
+                                    failure: "Something went wrong refreshing this marketplace.")
+    }
+
+    func removeClaudeMarketplace(_ name: String) {
+        runClaudeMarketplaceCommand(["remove", name], busyKey: name, label: "Removing…",
+                                    failure: "Something went wrong removing this marketplace.")
+    }
+
+    private func runClaudeMarketplaceCommand(_ args: [String], busyKey: String, label: String, failure: String) {
+        claudeMarketplaceBusy[busyKey] = label
+        claudeMarketplaceError = nil
+        Task {
+            defer { claudeMarketplaceBusy[busyKey] = nil }
+            do {
+                try await claudeCLICommandService.run(["plugin", "marketplace"] + args, in: workspace?.rootURL,
+                                                      account: activeClaudeAccount, launch: claudeLaunchSettings)
+                refreshClaudeMarketplaces()
+                refreshClaudePlugins()
+            } catch {
+                claudeMarketplaceError = failure + " " + Self.claudeMCPFailureText(error)
+            }
+        }
     }
 
     func refreshClaudePlugins() {

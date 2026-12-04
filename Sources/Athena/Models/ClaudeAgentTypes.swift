@@ -1585,3 +1585,29 @@ enum ClaudeLoginStep: Sendable, Equatable {
 enum ClaudeLoginMethod: Sendable, Equatable {
     case claudeAi, console
 }
+
+// MARK: - Plugin marketplaces
+
+/// One row of `claude plugin marketplace list --json`.
+struct ClaudeMarketplace: Identifiable, Sendable, Equatable {
+    var name: String
+    /// Where it comes from: "anthropics/claude-plugins-official", a URL, a path.
+    var location: String
+    var id: String { name }
+
+    init(name: String, location: String) {
+        self.name = name
+        self.location = location
+    }
+
+    init?(json: JSONValue) {
+        guard let name = json["name"]?.stringValue else { return nil }
+        let location = json["repo"]?.stringValue ?? json["url"]?.stringValue
+            ?? json["path"]?.stringValue ?? json["installLocation"]?.stringValue ?? ""
+        self.init(name: name, location: location)
+    }
+
+    static func list(_ json: JSONValue?) -> [ClaudeMarketplace] {
+        (json?.arrayValue ?? []).compactMap(ClaudeMarketplace.init(json:))
+    }
+}

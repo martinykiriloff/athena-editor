@@ -325,3 +325,33 @@ struct ClaudeSandboxNetworkPromptTests {
         #expect(request.previewCall.summary == "registry.npmjs.org")
     }
 }
+
+@Suite("Claude plugin marketplaces")
+@MainActor
+struct ClaudeMarketplaceTests {
+
+    /// `claude plugin marketplace list --json` as 2.1.337 prints it (paths shortened).
+    @Test func readsTheList() throws {
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"[{"name":"claude-plugins-official","source":"github","repo":"anthropics/claude-plugins-official","installLocation":"/u/.claude/plugins/marketplaces/claude-plugins-official"},{"name":"local","source":"directory","path":"/u/mk","installLocation":"/u/mk"}]"#.utf8))
+        #expect(ClaudeMarketplace.list(json) == [
+            ClaudeMarketplace(name: "claude-plugins-official", location: "anthropics/claude-plugins-official"),
+            ClaudeMarketplace(name: "local", location: "/u/mk"),
+        ])
+    }
+
+    /// A source that doesn't exist: the CLI refuses and nothing is written.
+    @Test func aBadSourceSaysWhy() async throws {
+        try #require(ClaudeAgentService.resolveBinary("claude", extraPaths: ClaudeAgentService.searchPaths) != nil,
+                     "claude CLI not installed")
+        let state = AppState()
+        state.addClaudeMarketplace("/nonexistent/athena-marketplace-\(UUID().uuidString)")
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(60)
+        while state.claudeMarketplaceError == nil, clock.now < deadline {
+            try await clock.sleep(until: clock.now + .milliseconds(100))
+        }
+        let error = try #require(state.claudeMarketplaceError)
+        #expect(error.hasPrefix("This marketplace wasn't added."))
+        #expect(state.claudeMarketplaceBusy.isEmpty)
+    }
+}
