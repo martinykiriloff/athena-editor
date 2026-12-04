@@ -8,7 +8,7 @@ actor ClaudeSessionLibraryService {
 
     private let file: URL
 
-    init(file: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    init(file: URL = AthenaPaths.applicationSupport
             .appending(path: "Athena/claude-sessions.json")) {
         self.file = file
     }

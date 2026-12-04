@@ -15,11 +15,7 @@ actor SessionStore {
     /// - Parameter directory: override for tests; defaults to
     ///   `~/Library/Application Support/Athena`.
     init(directory: URL? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("Athena")
-            ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Athena")
+        let base = directory ?? AthenaPaths.applicationSupport.appendingPathComponent("Athena")
         fileURL = base.appendingPathComponent("session.json")
     }
 

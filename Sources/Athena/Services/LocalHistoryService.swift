@@ -35,8 +35,7 @@ actor LocalHistoryService {
     }
 
     nonisolated static func defaultRootURL() -> URL {
-        FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AthenaPaths.applicationSupport
             .appendingPathComponent("Athena/history", isDirectory: true)
     }
 

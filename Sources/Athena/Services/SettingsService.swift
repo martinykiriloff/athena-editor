@@ -7,13 +7,9 @@ actor SettingsService {
     private let settingsDirectory: URL
 
     /// - Parameter directory: override for tests; defaults to
-    ///   `~/Library/Application Support/Athena/settings`.
+    ///   `<AthenaPaths.applicationSupport>/Athena/settings`.
     init(directory: URL? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("Athena/settings")
-            ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Athena/settings")
+        let base = directory ?? AthenaPaths.applicationSupport.appendingPathComponent("Athena/settings")
 
         settingsDirectory = base
 

@@ -55,8 +55,7 @@ actor ClaudeMentionFileService {
             return nil
         }
         let fm = FileManager.default
-        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let bin = support.appendingPathComponent("Athena/bin", isDirectory: true)
+        let bin = AthenaPaths.applicationSupport.appendingPathComponent("Athena/bin", isDirectory: true)
         let link = bin.appendingPathComponent("rg")
         if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != claude {
             try? fm.createDirectory(at: bin, withIntermediateDirectories: true)

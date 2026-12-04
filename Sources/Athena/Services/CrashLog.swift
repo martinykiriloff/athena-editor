@@ -13,7 +13,7 @@ enum CrashLog {
     // MARK: - Locations
 
     static func logsDirectory() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AthenaPaths.applicationSupport
             .appendingPathComponent("Athena/logs", isDirectory: true)
     }
 

@@ -13,8 +13,7 @@ actor SettingsProfileService {
 
     init(settings: SettingsService, keybindingsURL: URL? = nil) {
         self.settings = settings
-        self.keybindingsURL = keybindingsURL ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        self.keybindingsURL = keybindingsURL ?? AthenaPaths.applicationSupport
             .appendingPathComponent("Athena/keybindings.json")
     }
 

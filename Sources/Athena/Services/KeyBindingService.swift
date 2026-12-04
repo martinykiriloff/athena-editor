@@ -20,9 +20,7 @@ actor KeyBindingService {
     // MARK: Init
 
     init() {
-        let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        )[0].appendingPathComponent("Athena")
+        let support = AthenaPaths.applicationSupport.appendingPathComponent("Athena")
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         jsonFileURL = support.appendingPathComponent("keybindings.json")
     }

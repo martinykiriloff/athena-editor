@@ -226,11 +226,7 @@ actor SFCCService {
     /// with the process; this file is the durable answer to "what exactly
     /// did Athena push to the sandbox, and when".
     nonisolated static var uploadLogFileURL: URL {
-        let base = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("Athena/logs")
-            ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Athena/logs")
+        let base = AthenaPaths.applicationSupport.appendingPathComponent("Athena/logs")
         return base.appendingPathComponent("sfcc-uploads.log")
     }
 

@@ -187,10 +187,15 @@ notarize: notarize-check
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
+# Tests keep Athena's data in a throwaway folder (a fresh mktemp -d per run,
+# left for macOS to clear), never the user's ~/Library/Application Support/
+# Athena — settings, Claude sessions, history, bookmarks (AthenaPaths honours
+# ATHENA_APPLICATION_SUPPORT). One shell line, so both runs share the folder.
 test:
 	@echo "🧪 Running tests…"
-	$(SWIFT_ENV) swift test $(TEST_FLAGS) --skip AthenaFileWatchTests
-	@echo "🧪 Running FileWatchService tests (own process — see AthenaFileWatchTests' header comment)…"
+	@set -e; export ATHENA_APPLICATION_SUPPORT="$$(mktemp -d -t athena-test-support)"; \
+	$(SWIFT_ENV) swift test $(TEST_FLAGS) --skip AthenaFileWatchTests; \
+	echo "🧪 Running FileWatchService tests (own process — see AthenaFileWatchTests' header comment)…"; \
 	$(SWIFT_ENV) swift test $(TEST_FLAGS) --filter AthenaFileWatchTests
 
 # Local-model ghost-text benchmark (needs Ollama running and the models

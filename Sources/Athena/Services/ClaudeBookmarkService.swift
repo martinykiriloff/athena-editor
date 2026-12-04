@@ -13,7 +13,7 @@ actor ClaudeBookmarkService {
 
     private let directory: URL
 
-    init(directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    init(directory: URL = AthenaPaths.applicationSupport
             .appending(path: "Athena/claude-bookmarks")) {
         self.directory = directory
     }

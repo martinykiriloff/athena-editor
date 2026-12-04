@@ -25,7 +25,7 @@ final class BreakpointCenter {
 /// `~/Library/Application Support/Athena/breakpoints/`.
 enum BreakpointStore {
     static func defaultDirectory() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        AthenaPaths.applicationSupport
             .appendingPathComponent("Athena/breakpoints", isDirectory: true)
     }
 
