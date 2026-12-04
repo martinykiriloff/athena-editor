@@ -30,6 +30,8 @@ extension AppState {
         case .instructions:         openClaudeInstructions()
         case .openInTerminal:       openClaudeInTerminal()
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)
+        case .status:               claudeInfoDialog = .status
+        case .accountUsage:         claudeInfoDialog = .accountUsage
         case .feedback:             openClaudeFeedbackForm()
         case .attachFile, .mentionFile, .switchModel, .resumeConversation, .generalConfig:
             return false
@@ -67,5 +69,26 @@ extension AppState {
         newTerminalSession(running: command)
         activeBottomPanel = .terminal
         showBottomPanel = true
+    }
+
+    /// Where "Manage usage on claude.ai" goes: the admin page for team and
+    /// enterprise plans.
+    static func claudeUsageURL(subscription: String?) -> URL {
+        let admin = subscription == "team" || subscription == "enterprise"
+        return URL(string: admin ? "https://claude.ai/admin-settings/usage" : "https://claude.ai/settings/usage")!
+    }
+
+    /// Account & usage's "Auth method".
+    var claudeAuthMethodLabel: String {
+        if let provider = claudeAccountInfo.apiProvider, provider != "firstParty" { return provider }
+        switch claudeSessionInfo?.apiKeySource {
+        case nil, "", "none": return "Claude AI"
+        default:              return "API Key"
+        }
+    }
+
+    /// Compacts the conversation now (the CLI's `/compact`).
+    func compactClaudeConversation() {
+        sendClaudeMessage("/compact")
     }
 }

@@ -179,4 +179,26 @@ struct ClaudePanelFlowTests {
         #expect(export.text.contains("PINEAPPLE"))
         #expect(export.defaultFilename.hasSuffix(".txt"))
     }
+
+    /// Status and Account & usage come from the running CLI — no prompt,
+    /// so no tokens.
+    @Test func statusAndUsageComeFromTheCLI() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.startClaudeSession()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(60))
+        var sections: [ClaudeStatusSection] = []
+        while sections.isEmpty, clock.now < deadline {
+            sections = (try? await state.claudeAgentService.status()) ?? []
+            if sections.isEmpty { try await clock.sleep(until: clock.now.advanced(by: .milliseconds(300))) }
+        }
+        #expect(sections.contains { $0.rows.contains { $0.label == "Version" } })
+        let usage = try await state.claudeAgentService.usage()
+        #expect(usage.session != nil)
+    }
 }

@@ -48,6 +48,12 @@ struct ClaudePanel: View {
         )) { request in
             ClaudeRewindDialog(request: request).environment(appState)
         }
+        .sheet(item: Binding(
+            get: { appState.claudeInfoDialog },
+            set: { appState.claudeInfoDialog = $0 }
+        )) { dialog in
+            ClaudeInfoDialogHost(dialog: dialog).environment(appState)
+        }
         .sheet(isPresented: Binding(
             get: { appState.claudeRewindPickerOpen },
             set: { appState.claudeRewindPickerOpen = $0 }
@@ -1404,8 +1410,12 @@ private struct ContextUsageRing: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, appState.sf(4))
+        .contentShape(Rectangle())
+        .onTapGesture { appState.claudeInfoDialog = .context }
         .help(tooltip)
         .accessibilityLabel("Context \(Int((usage.fraction * 100).rounded())) percent used")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { appState.claudeInfoDialog = .context }
     }
 
     private var tint: Color {
@@ -1417,7 +1427,7 @@ private struct ContextUsageRing: View {
             .sorted { $0.tokens > $1.tokens }
             .map { "\($0.name): \($0.tokens.formatted())" }
         return (["Context: \(usage.totalTokens.formatted()) of \(usage.maxTokens.formatted()) tokens"] + used
-                + ["Claude compacts automatically; /compact does it now."])
+                + ["Click to see what fills it, or to compact now."])
             .joined(separator: "\n")
     }
 }

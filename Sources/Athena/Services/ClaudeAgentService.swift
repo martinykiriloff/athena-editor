@@ -282,6 +282,16 @@ actor ClaudeAgentService {
         try await request(subtype: "get_settings", fields: [:])
     }
 
+    /// Version, session, account, model and server details.
+    func status() async throws -> [ClaudeStatusSection] {
+        ClaudeStatusSection.sections(from: try await request(subtype: "get_status", fields: [:]))
+    }
+
+    /// Plan limits and this session's totals.
+    func usage() async throws -> ClaudeUsage {
+        ClaudeUsage(json: try await request(subtype: "get_usage", fields: [:]))
+    }
+
     // MARK: - Feedback and export
 
     /// Rates one reply (`surface` is where the thumbs were: "assistant_text").

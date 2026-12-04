@@ -418,6 +418,10 @@ final class AppState {
     /// to the built-in ones, or replacing them.
     var claudeSpinnerVerbsReplace: Bool = false
     var claudeSpinnerVerbs: [String] = []
+    /// The signed-in account, from `initialize` (Account & usage).
+    var claudeAccountInfo = ClaudeAccountInfo(json: nil)
+    /// Status, Account & usage or Context usage, when open.
+    var claudeInfoDialog: ClaudeInfoDialog?
     /// The rewind dialog, when open.
     var claudeRewindRequest: ClaudeRewindRequest?
     /// "Rewind to…": the list of prompts to restore from.

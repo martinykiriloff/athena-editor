@@ -870,3 +870,145 @@ struct ClaudeRewindRequest: Sendable, Equatable, Identifiable {
     let mode: Mode
     var id: String { "\(itemId)|\(mode)" }
 }
+
+// MARK: - Status, account and usage
+
+/// `get_status`: titled sections of label/value rows.
+struct ClaudeStatusSection: Identifiable, Sendable, Equatable {
+    struct Row: Identifiable, Sendable, Equatable {
+        let label: String
+        let value: String
+        var id: String { label }
+    }
+    let title: String
+    let rows: [Row]
+    var id: String { title }
+
+    static func sections(from json: JSONValue) -> [ClaudeStatusSection] {
+        (json["sections"]?.arrayValue ?? []).map { section in
+            ClaudeStatusSection(
+                title: section["title"]?.stringValue ?? "",
+                rows: (section["rows"]?.arrayValue ?? []).compactMap { row in
+                    guard let label = row["label"]?.stringValue else { return nil }
+                    return Row(label: label, value: row["value"]?.stringValue ?? "")
+                }
+            )
+        }
+    }
+}
+
+/// The signed-in account, from `initialize`.
+struct ClaudeAccountInfo: Sendable, Equatable {
+    var email: String?
+    var organization: String?
+    var subscriptionType: String?
+    var apiProvider: String?
+
+    init(json: JSONValue?) {
+        email = json?["email"]?.stringValue
+        organization = json?["organization"]?.stringValue
+        subscriptionType = json?["subscriptionType"]?.stringValue
+        apiProvider = json?["apiProvider"]?.stringValue
+    }
+}
+
+/// `get_usage`: plan limits and this session's totals.
+struct ClaudeUsage: Sendable, Equatable {
+    struct Window: Sendable, Equatable, Identifiable {
+        let label: String
+        /// Percent used, 0–100.
+        let utilization: Double
+        let resetsAt: Date?
+        var id: String { label }
+    }
+
+    struct ModelUsage: Sendable, Equatable, Identifiable {
+        let model: String
+        let inputTokens: Int
+        let outputTokens: Int
+        let cacheReadTokens: Int
+        let cacheWriteTokens: Int
+        let costUSD: Double
+        var id: String { model }
+    }
+
+    struct Session: Sendable, Equatable {
+        let costUSD: Double
+        let apiDurationMs: Int
+        let durationMs: Int
+        let linesAdded: Int
+        let linesRemoved: Int
+        let models: [ModelUsage]
+    }
+
+    let rateLimitsAvailable: Bool
+    let subscriptionType: String?
+    let windows: [Window]
+    let session: Session?
+
+    init(json: JSONValue) {
+        rateLimitsAvailable = json["rate_limits_available"]?.boolValue ?? false
+        subscriptionType = json["subscription_type"]?.stringValue
+        windows = Self.windows(json["rate_limits"], subscription: subscriptionType)
+        session = json["session"].map { session in
+            Session(
+                costUSD: session["total_cost_usd"]?.doubleValue ?? 0,
+                apiDurationMs: session["total_api_duration_ms"]?.intValue ?? 0,
+                durationMs: session["total_duration_ms"]?.intValue ?? 0,
+                linesAdded: session["total_lines_added"]?.intValue ?? 0,
+                linesRemoved: session["total_lines_removed"]?.intValue ?? 0,
+                models: (session["model_usage"]?.objectValue ?? [:]).map { name, usage in
+                    ModelUsage(
+                        model: name,
+                        inputTokens: usage["inputTokens"]?.intValue ?? 0,
+                        outputTokens: usage["outputTokens"]?.intValue ?? 0,
+                        cacheReadTokens: usage["cacheReadInputTokens"]?.intValue ?? 0,
+                        cacheWriteTokens: usage["cacheCreationInputTokens"]?.intValue ?? 0,
+                        costUSD: usage["costUSD"]?.doubleValue ?? 0
+                    )
+                }.sorted { $0.model < $1.model }
+            )
+        }
+    }
+
+    /// The extension's bars: the 5-hour session, the week, the week's
+    /// Sonnet limit on Max/Team plans, and any per-model weekly limits.
+    private static func windows(_ limits: JSONValue?, subscription: String?) -> [Window] {
+        guard let limits else { return [] }
+        func window(_ label: String, _ json: JSONValue?) -> Window? {
+            guard let json, let utilization = json["utilization"]?.doubleValue else { return nil }
+            return Window(label: label, utilization: utilization,
+                          resetsAt: json["resets_at"]?.stringValue.flatMap(Self.parseDate))
+        }
+        var result = [window("Session (5hr)", limits["five_hour"]), window("Weekly (7 day)", limits["seven_day"])]
+        if subscription == nil || subscription == "max" || subscription == "team" {
+            result.append(window("Weekly Sonnet", limits["seven_day_sonnet"]))
+        }
+        for scoped in limits["model_scoped"]?.arrayValue ?? [] {
+            result.append(window("Weekly \(scoped["display_name"]?.stringValue ?? "model")", scoped))
+        }
+        return result.compactMap { $0 }
+    }
+
+    static func parseDate(_ text: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+
+    /// "soon", "in 34m", "in 5h", "in 2d" — the extension's reset wording.
+    static func resetText(_ date: Date, now: Date = .now) -> String {
+        let minutes = Int(date.timeIntervalSince(now) / 60)
+        if minutes < 1 { return "soon" }
+        if minutes < 60 { return "in \(minutes)m" }
+        let hours = minutes / 60
+        if hours < 24 { return "in \(hours)h" }
+        return "in \(hours / 24)d"
+    }
+}
+
+/// The panel's read-only dialogs.
+enum ClaudeInfoDialog: String, Sendable, Identifiable {
+    case status, accountUsage, context
+    var id: String { rawValue }
+}

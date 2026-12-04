@@ -809,6 +809,7 @@ extension AppState {
         case .controlResponse(let requestId, let payload):
             guard requestId == "initialize" else { return }
             claudeSlashCommands = ClaudeStreamDecoder.slashCommands(fromInitializePayload: payload)
+            claudeAccountInfo = ClaudeAccountInfo(json: payload["account"])
             if let kind = payload["feedback_mode"]?["kind"]?.stringValue {
                 claudeFeedbackMode = ClaudeFeedbackMode(rawValue: kind) ?? .post
             }

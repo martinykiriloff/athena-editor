@@ -28,8 +28,8 @@ enum ClaudeMenuSection: Int, CaseIterable, Sendable, Comparable {
 enum ClaudeMenuAction: Hashable, Sendable {
     case attachFile, mentionFile, rewind, exportConversation, bookmarks
     case clearConversation, newConversation, resumeConversation
-    case switchModel, thinking
-    case instructions, openInTerminal
+    case switchModel, accountUsage, thinking
+    case status, instructions, openInTerminal
     case generalConfig, focusView
     case helpDocs
     case feedback
@@ -71,8 +71,10 @@ enum ClaudeCommandMenu {
             action(.context, "Resume conversation", "Continue a previous conversation", .resumeConversation),
 
             action(.model, "Switch model…", "Change the AI model", .switchModel),
+            action(.model, "Account & usage…", "View account info and usage", .accountUsage),
             action(.model, "Thinking", "Toggle extended thinking mode", .thinking, isOn: thinkingOn),
 
+            action(.customize, "Status", "Version, session, account, model and server details", .status),
             action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),
             action(.customize, "Open Claude in Terminal", "Open a new Claude instance in the Terminal", .openInTerminal),
 
