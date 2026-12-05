@@ -202,6 +202,10 @@ struct ClaudeMessageTextView: NSViewRepresentable {
     var isStreaming: Bool = false
     /// The selected text as it changes (plan comments use it).
     var onSelectionChange: ((String) -> Void)? = nil
+    /// Shown as typed, not as markdown (the user's own prompts).
+    var isPlain: Bool = false
+    /// Takes part in selecting across messages, as this timeline item.
+    var transcript: (selection: ClaudeTranscriptSelection, id: String)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -228,10 +232,20 @@ struct ClaudeMessageTextView: NSViewRepresentable {
 
     func updateNSView(_ view: MessageTextView, context: Context) {
         context.coordinator.onSelectionChange = onSelectionChange
-        let key = Coordinator.Key(markdown: markdown, style: style, streaming: isStreaming)
+        if view.transcriptId != transcript?.id || view.transcriptSelection !== transcript?.selection {
+            if let id = view.transcriptId { view.transcriptSelection?.unregister(view, id: id) }
+            view.transcriptSelection = transcript?.selection
+            view.transcriptId = transcript?.id
+        }
+        let key = Coordinator.Key(markdown: markdown, style: style, streaming: isStreaming, plain: isPlain)
         guard key != context.coordinator.key else { return }
         context.coordinator.key = key
-        let rendered = ClaudeRichText.render(markdown, style: style, caret: isStreaming)
+        let rendered = isPlain
+            ? ClaudeRichText.Rendered(text: NSAttributedString(string: markdown, attributes: [
+                .font: NSFont.systemFont(ofSize: style.fontSize),
+                .foregroundColor: NSColor.labelColor,
+            ]), codeBlocks: [])
+            : ClaudeRichText.render(markdown, style: style, caret: isStreaming)
         // Keep the user's selection across streaming updates when it still fits.
         let selection = view.selectedRanges
         view.textStorage?.setAttributedString(rendered.text)
@@ -240,6 +254,13 @@ struct ClaudeMessageTextView: NSViewRepresentable {
         }
         view.codeBlocks = isStreaming ? [] : rendered.codeBlocks
         view.invalidateIntrinsicContentSize()
+        // Registered once its text is in, so a selection in progress can
+        // mark the right part of it.
+        if let transcript { transcript.selection.register(view, id: transcript.id) }
+    }
+
+    static func dismantleNSView(_ view: MessageTextView, coordinator: Coordinator) {
+        if let id = view.transcriptId { view.transcriptSelection?.unregister(view, id: id) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: MessageTextView, context: Context) -> CGSize? {
@@ -253,6 +274,7 @@ struct ClaudeMessageTextView: NSViewRepresentable {
             let markdown: String
             let style: ClaudeRichText.Style
             let streaming: Bool
+            let plain: Bool
         }
         var key: Key?
         var onSelectionChange: ((String) -> Void)?
@@ -275,6 +297,91 @@ final class MessageTextView: NSTextView {
         didSet { if codeBlocks != oldValue { rebuildCopyButtons() } }
     }
     private var copyButtons: [NSButton] = []
+
+    /// Selecting across messages: the conversation's shared selection, and
+    /// which item this view shows.
+    weak var transcriptSelection: ClaudeTranscriptSelection?
+    var transcriptId: String?
+
+    // MARK: Selecting across messages
+
+    /// A plain click-and-drag is tracked here so it can carry on into the
+    /// messages above and below. Double and triple clicks, shift and ⌘
+    /// clicks, links and dragging a selection away keep NSTextView's own
+    /// handling.
+    override func mouseDown(with event: NSEvent) {
+        guard let selection = transcriptSelection, let id = transcriptId, let window,
+              event.clickCount == 1,
+              event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control])
+        else {
+            transcriptSelection?.clear()
+            super.mouseDown(with: event)
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        let index = characterIndexForInsertion(at: point)
+        let current = selectedRange()
+        let onLink = index < (textStorage?.length ?? 0) && textStorage?.attribute(.link, at: index, effectiveRange: nil) != nil
+        if onLink || (current.length > 0 && NSLocationInRange(index, current) && !selection.spansMessages) {
+            selection.clear()
+            super.mouseDown(with: event)
+            return
+        }
+
+        window.makeFirstResponder(self)
+        // Periodic events keep the conversation scrolling while the pointer
+        // rests past its top or bottom.
+        NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 0.05)
+        defer { NSEvent.stopPeriodicEvents() }
+        trackSelection(from: event, at: index, in: window) {
+            window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .periodic])
+        }
+    }
+
+    /// Follows a drag that began at `index` in this message until the mouse
+    /// goes up, extending the shared selection into whichever message the
+    /// pointer is over. `nextEvent` is AppKit's event queue in the app.
+    func trackSelection(from start: NSEvent, at index: Int, in window: NSWindow, nextEvent: () -> NSEvent?) {
+        guard let selection = transcriptSelection, let id = transcriptId else { return }
+        selection.begin(.init(id: id, offset: index))
+        var lastDrag = start
+        while let next = nextEvent() {
+            if next.type == .leftMouseUp { break }
+            if next.type == .leftMouseDragged { lastDrag = next }
+            // Past the top or bottom: the conversation scrolls on.
+            _ = autoscroll(with: lastDrag)
+            if let point = Self.selectionPoint(at: lastDrag.locationInWindow, in: window, selection: selection) {
+                selection.extend(to: point)
+            }
+        }
+        if !selection.spansMessages, selectedRange().length == 0 { selection.clear() }
+    }
+
+    /// The message and offset under `location`: the message there, else the
+    /// start or end of the one the drag is in, by which side it has left.
+    private static func selectionPoint(at location: NSPoint, in window: NSWindow,
+                                       selection: ClaudeTranscriptSelection) -> ClaudeTranscriptSelection.Point? {
+        var hit = window.contentView?.hitTest(location)
+        while let view = hit, !(view is MessageTextView) { hit = view.superview }
+        if let target = hit as? MessageTextView, target.transcriptSelection === selection, let id = target.transcriptId {
+            return .init(id: id, offset: target.characterIndexForInsertion(at: target.convert(location, from: nil)))
+        }
+        guard let focus = selection.focus, let view = selection.view(for: focus.id) else { return nil }
+        let local = view.convert(location, from: nil)
+        if local.y < 0 { return .init(id: focus.id, offset: 0) }
+        if local.y > view.bounds.height { return .init(id: focus.id, offset: (view.string as NSString).length) }
+        return .init(id: focus.id, offset: view.characterIndexForInsertion(at: local))
+    }
+
+    /// ⌘C over a selection that spans messages copies all of it.
+    override func copy(_ sender: Any?) {
+        if let text = transcriptSelection?.copiedText() {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            return
+        }
+        super.copy(sender)
+    }
 
     func height(forWidth width: CGFloat) -> CGFloat {
         guard let container = textContainer, let layout = layoutManager else { return 0 }

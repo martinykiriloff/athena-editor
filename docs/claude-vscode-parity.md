@@ -17,7 +17,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Feature | Status | Relies on |
 |---|---|---|
 | Select text across a reply (prose, lists, code), ⌘C copies it | ✅ | — |
-| Select across several messages at once | ❌ (one reply at a time; Export copies everything) | — |
+| Select across several messages at once | ✅ (a drag runs on from one prompt or reply into the next — anchor kept, messages in between whole, the one under the pointer up to it, scrolling at the edges; ⌘C copies all of it in order with a blank line between, also messages scrolled out of the lazy timeline. Tool rows and notices aren't text and are left out. Double/triple click, shift/⌘ click, links and dragging a selection away stay NSTextView's own) | — |
 | Copy response button on each reply; `/copy [N]` | ✅ | — |
 | Copy button on code blocks | ✅ | — |
 | Reply actions (copy, bookmark, rate); fork/rewind on user turns | ✅ | — |

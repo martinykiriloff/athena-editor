@@ -20,7 +20,7 @@ struct ClaudeReplyRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AssistantTextRow(text: text, isStreaming: isStreaming)
+            AssistantTextRow(text: text, isStreaming: isStreaming, transcriptId: item.id)
             if showsActions {
                 HStack(spacing: 0) {
                     ClaudeReplyActions(item: item)

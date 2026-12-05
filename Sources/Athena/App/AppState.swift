@@ -623,6 +623,8 @@ final class AppState {
     /// Dictation Athena started in the composer and hasn't stopped. AppKit
     /// doesn't say when the system ends it, so leaving the composer resets it.
     var claudeDictationActive: Bool = false
+    /// One selection across the conversation's prompts and replies.
+    @ObservationIgnored let claudeTranscriptSelection = ClaudeTranscriptSelection()
     /// The user-level styles folder the CLI reads (`initialize`'s
     /// `user_output_styles_dir`).
     var claudeUserOutputStylesDir: String?

@@ -154,6 +154,8 @@ struct ClaudePanel: View {
             return true
         }
         .task {
+            let state = appState
+            state.claudeTranscriptSelection.items = { [weak state] in state?.claudeTimeline ?? [] }
             // Bring the agent up as soon as the panel is first shown, so the
             // command palette and session info are populated before the user
             // types anything.
@@ -1277,12 +1279,15 @@ private struct UserTurnRow: View {
             }
 
             if !text.isEmpty {
-                Text(text)
-                    .font(.system(size: appState.sf(12.5)))
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Native text like the replies, so one drag can select
+                // from a prompt into the answer and on.
+                ClaudeMessageTextView(
+                    markdown: text,
+                    style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
+                    isPlain: true,
+                    transcript: (appState.claudeTranscriptSelection, item.id)
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if appState.claudeShowMessageTimestamps, let date = item.timestamp {
                 ClaudeMessageStamp(date: date)
@@ -1318,6 +1323,9 @@ struct AssistantTextRow: View {
     let text: String
     let isStreaming: Bool
     var onSelectionChange: ((String) -> Void)? = nil
+    /// The timeline item it shows, so a selection can run on into the
+    /// messages around it.
+    var transcriptId: String? = nil
 
     var body: some View {
         // One native text view per reply: it selects across paragraphs and
@@ -1326,7 +1334,8 @@ struct AssistantTextRow: View {
             markdown: text,
             style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
             isStreaming: isStreaming,
-            onSelectionChange: onSelectionChange
+            onSelectionChange: onSelectionChange,
+            transcript: transcriptId.map { (appState.claudeTranscriptSelection, $0) }
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, appState.sf(12))
