@@ -344,4 +344,14 @@ struct ClaudePanelSnapshotTests {
         state.claudeOnboardingCompleted = ["write-code", "auto-accept"]
         try await render(ClaudePanel(), state: state, name: "onboarding", size: CGSize(width: 380, height: 640))
     }
+
+    @Test func wordSuggestionBar() async throws {
+        let state = makeState()
+        let bar = ClaudeWordSuggestionBar(
+            suggestions: [.init(word: "tests", typedLength: 0), .init(word: "build", typedLength: 0),
+                          .init(word: "ClaudePanel.swift", typedLength: 0)],
+            onAccept: { _ in })
+            .padding(20)
+        try await render(bar, state: state, name: "word-suggestions", size: CGSize(width: 380, height: 80))
+    }
 }

@@ -132,6 +132,12 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |
 | Open in another VS Code window, Claude Desktop; marketplace review prompt; Python env | ➖ | — |
 
+## Beyond the extension
+
+| Feature | Athena | Notes |
+|---|---|---|
+| Word suggestions in the composer | ✅ (finishes the word being typed or predicts the next one, up to 3 above the composer; Tab or a click takes one. Learnt on this Mac from sent prompts, the open conversation and file names; the system dictionary fills in. Setting "Suggest Words While Typing", "Forget Learnt Words") | Not in the extension, which has only the whole-prompt suggestion |
+
 ## Order of work
 
 1. Reading and copying (section 1).

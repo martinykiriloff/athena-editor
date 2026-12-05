@@ -569,6 +569,15 @@ struct SettingsView: View {
                 Toggle("Use Ctrl/Cmd+Enter to Send", isOn: Bindable(appState).claudeUseCtrlEnterToSend)
                     .onChange(of: appState.claudeUseCtrlEnterToSend) { _, v in appState.persistSetting(v, for: "claudeUseCtrlEnterToSend") }
             }
+            SettingRow("Suggest Words While Typing") {
+                HStack {
+                    Toggle("Suggest Words While Typing", isOn: Binding(
+                        get: { appState.claudeWordSuggestionsEnabled },
+                        set: { appState.setClaudeWordSuggestionsEnabled($0) }))
+                    Button("Forget Learnt Words") { appState.clearClaudePromptHistory() }
+                        .help("Delete the sent prompts suggestions are learnt from. They are kept only on this Mac.")
+                }
+            }
             SettingRow("Show Message Timestamps") {
                 Toggle("Show Message Timestamps", isOn: Bindable(appState).claudeShowMessageTimestamps)
                     .onChange(of: appState.claudeShowMessageTimestamps) { _, v in

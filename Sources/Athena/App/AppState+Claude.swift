@@ -422,6 +422,7 @@ extension AppState {
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
         if attachments.isEmpty, contexts.isEmpty, handleLocalClaudeCommand(trimmed) { return }
         let ideContext = claudeIDEContextNote()
+        recordClaudePromptForSuggestions(trimmed)
 
         if claudeSessionInfo == nil && claudeEventTask == nil {
             startClaudeSession(resuming: claudeResumableSessionId)

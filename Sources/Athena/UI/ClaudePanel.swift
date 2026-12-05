@@ -545,6 +545,16 @@ struct ClaudePanel: View {
             queueBar
             inputCard
         }
+        .overlay(alignment: .topLeading) {
+            let suggestions = wordSuggestions
+            if !suggestions.isEmpty {
+                let gap = appState.sf(4)
+                ClaudeWordSuggestionBar(suggestions: suggestions, onAccept: acceptWordSuggestion)
+                    .padding(.leading, appState.sf(14))
+                    .padding(.trailing, appState.sf(10))
+                    .alignmentGuide(.top) { $0[.bottom] + gap }
+            }
+        }
     }
 
     // MARK: Pinned tasks
@@ -701,6 +711,7 @@ struct ClaudePanel: View {
             .onChange(of: inputText) { _, _ in
                 selectedCompletionIndex = 0
                 if mentionToken != nil { appState.refreshClaudeMentionIndex() }
+                appState.refreshClaudeWordModel()
             }
             .onKeyPress(.upArrow) { moveCompletionSelection(-1) }
             .onKeyPress(.downArrow) { moveCompletionSelection(1) }
@@ -708,6 +719,7 @@ struct ClaudePanel: View {
                 // ⇧⇥ cycles the permission mode (key binding layer).
                 guard !press.modifiers.contains(.shift) else { return .ignored }
                 if activeCompletion != nil { return acceptSelectedCompletion() }
+                if let first = wordSuggestions.first, caretIsAtEnd { acceptWordSuggestion(first); return .handled }
                 return acceptPromptSuggestion()
             }
             .onKeyPress(.return, phases: .down) { press in
@@ -746,6 +758,27 @@ struct ClaudePanel: View {
     private var shownPromptSuggestion: String? {
         guard !appState.claudeIsStreaming, inputText.isEmpty else { return nil }
         return appState.claudePromptSuggestion
+    }
+
+    /// The next words on offer: only while typing in the composer, with no
+    /// `/` or `@` picker open.
+    private var wordSuggestions: [ClaudeWordSuggestion] {
+        guard inputFocused, activeCompletion == nil, !inputText.isEmpty else { return [] }
+        return appState.claudeWordSuggestions(for: inputText)
+    }
+
+    private func acceptWordSuggestion(_ suggestion: ClaudeWordSuggestion) {
+        inputText = suggestion.applied(to: inputText)
+        inputFocused = true
+    }
+
+    /// Suggestions are for the end of the draft; with the caret elsewhere
+    /// Tab is left alone. The focused composer's editor is the window's
+    /// first responder.
+    private var caretIsAtEnd: Bool {
+        guard let editor = NSApp?.keyWindow?.firstResponder as? NSTextView else { return true }
+        let selection = editor.selectedRange()
+        return selection.length == 0 && selection.location == (editor.string as NSString).length
     }
 
     /// Tab in an empty composer takes the suggestion as the draft.

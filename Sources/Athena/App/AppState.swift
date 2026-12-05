@@ -378,6 +378,15 @@ final class AppState {
     @ObservationIgnored var claudeMentionIndexKey: String?
     @ObservationIgnored var claudeMentionIndexTask: Task<Void, Never>?
     @ObservationIgnored let claudeMentionFileService = ClaudeMentionFileService()
+    /// Word suggestions above the composer; learnt from sent prompts, the
+    /// open conversation and file names.
+    var claudeWordSuggestionsEnabled: Bool = true
+    var claudeWordModel: ClaudeWordModel = .empty
+    @ObservationIgnored var claudeWordModelKey: String?
+    @ObservationIgnored var claudeWordModelTask: Task<Void, Never>?
+    /// Sent prompts (oldest first), once read from disk.
+    @ObservationIgnored var claudePromptHistory: [String]?
+    @ObservationIgnored let claudePromptHistoryService = ClaudePromptHistoryService()
     /// "Learn Claude Code": milestones done, and whether it was finished.
     var claudeOnboardingCompleted: Set<String> = []
     var claudeOnboardingDismissed: Bool = false
@@ -1568,6 +1577,7 @@ final class AppState {
         async let cenv = settingsService.value(for: "claudeEnvironmentVariables", default: [ClaudeEnvironmentVariable]())
         async let cpw = settingsService.value(for: "claudeProcessWrapper", default: "")
         async let cncs = settingsService.value(for: "claudeNewConversationShortcut", default: false)
+        async let cwsg = settingsService.value(for: "claudeWordSuggestions", default: true)
         async let crcs = settingsService.value(for: "claudeReopenClosedSessionShortcut", default: true)
         async let cdlp = settingsService.value(for: "claudeDisableLoginPrompt", default: false)
         async let crgi = settingsService.value(for: "claudeRespectGitIgnore", default: true)
@@ -1615,6 +1625,7 @@ final class AppState {
         claudeEnvironmentVariables = await cenv
         claudeProcessWrapper = await cpw
         claudeNewConversationShortcut = await cncs
+        claudeWordSuggestionsEnabled = await cwsg
         claudeReopenClosedSessionShortcut = await crcs
         claudeDisableLoginPrompt = await cdlp
         claudeRespectGitIgnore = await crgi
