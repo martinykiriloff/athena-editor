@@ -345,6 +345,22 @@ struct ClaudePanelSnapshotTests {
         try await render(ClaudePanel(), state: state, name: "onboarding", size: CGSize(width: 380, height: 640))
     }
 
+    @Test func usageAttribution() async throws {
+        let state = makeState()
+        let day = ClaudeUsage.Attribution(
+            recommendations: [
+                .init(key: "long_context", pct: 90, title: "Start fresh when you switch tasks", detail: "run /clear"),
+                .init(key: "always_on_context", pct: 17, title: "Turn off skills you don't use", detail: "17k tokens per request"),
+            ],
+            fix: .init(keys: ["always_on_context"], messages: ["Find the skills I have not used…"]),
+            skills: [.init(name: "claude-api", pct: 1.2)],
+            mcpServers: [.init(name: "claude-in-chrome", pct: 3.6), .init(name: "linear", pct: 12)])
+        let view = ClaudeUsageAttributionView(behaviors: .init(day: day, week: .init()), loading: false)
+            .padding(18)
+            .frame(width: 420, alignment: .topLeading)
+        try await render(view, state: state, name: "usage-attribution", size: CGSize(width: 420, height: 420))
+    }
+
     @Test func wordSuggestionBar() async throws {
         let state = makeState()
         let bar = ClaudeWordSuggestionBar(

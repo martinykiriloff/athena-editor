@@ -88,7 +88,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Resume past conversation | ✅ | `--resume` |
 | Continue after reload (setting); Claude tabs come back after a relaunch | ✅ (tabs saved with the editor's session; a tab cut off mid-turn resumes with `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` — checked live: the CLI continued a killed turn — at most twice until a turn completes) | env |
 | Worktrees: create, start a session in one | ✅ ("Claude: Create Worktree" and the session manager; `<repo>/.claude/worktrees/<name>` on `worktree-<name>` from origin's default branch; the tab runs there with "This session is in worktree" and "Open worktree". Unlike the extension, an existing `worktree-<name>` branch is reused, not force-deleted. Athena has one window, so Open worktree switches the workspace and keeps that tab) | git |
-| Account & usage: 5-hour and weekly limits ("What's contributing" attribution not yet) | 🟡 | `get_usage` |
+| Account & usage: 5-hour and weekly limits; "What’s contributing to your limits usage?" (Day/Week, flagged habits with their share, Fix that sends the CLI's fix prompts after re-checking it still stands, skills/subagents/plugins/MCP servers top 8 + "… N more") | ✅ | `get_usage` `behaviors` |
 
 ## 6. Agents and background work
 

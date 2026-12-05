@@ -1023,11 +1023,135 @@ struct ClaudeUsage: Sendable, Equatable {
     let subscriptionType: String?
     let windows: [Window]
     let session: Session?
+    /// "What's contributing to your limits usage?", for the last day and
+    /// week; nil when the CLI doesn't send it.
+    let behaviors: Behaviors?
+
+    struct Behaviors: Sendable, Equatable {
+        let day: Attribution
+        let week: Attribution
+    }
+
+    /// One window of the breakdown: habits that cost the most, an optional
+    /// fix Claude can make, and the share each skill, subagent, plugin and
+    /// MCP server had.
+    struct Attribution: Sendable, Equatable {
+        struct Recommendation: Sendable, Equatable, Identifiable {
+            let key: String
+            let pct: Int
+            let title: String
+            let detail: String?
+            var id: String { key }
+        }
+        /// Prompts that fix what was flagged, sent into the session.
+        struct Fix: Sendable, Equatable {
+            let keys: [String]
+            let messages: [String]
+        }
+        struct Share: Sendable, Equatable, Identifiable {
+            let name: String
+            let pct: Double
+            var id: String { name }
+        }
+
+        let recommendations: [Recommendation]
+        let fix: Fix?
+        let skills: [Share]
+        let agents: [Share]
+        let plugins: [Share]
+        let mcpServers: [Share]
+
+        /// A habit is flagged from this share of usage up (older CLIs send
+        /// only `behaviors`, not `recommendations`).
+        static let flagThreshold = 10.0
+        /// Rows shown per group before "… N more".
+        static let groupLimit = 8
+        /// The extension's titles for flagged habits.
+        static let titles: [String: String] = [
+            "cache_miss": "Compact before you step away",
+            "long_context": "Start fresh when you switch tasks",
+            "subagent_heavy": "Give simple subagents a cheaper model",
+            "high_parallel": "Run fewer sessions at once",
+            "cron": "Stop sessions you no longer need",
+            "max_effort": "Save max effort for hard tasks",
+            "workflow": "Save workflows for big tasks",
+            "always_on_context": "See what fills your context",
+            "large_tool_results": "Ask for narrower reads and searches",
+        ]
+
+        var hasShares: Bool { !skills.isEmpty || !agents.isEmpty || !plugins.isEmpty || !mcpServers.isEmpty }
+        var hasContent: Bool { !recommendations.isEmpty || hasShares }
+
+        init(recommendations: [Recommendation] = [], fix: Fix? = nil, skills: [Share] = [], agents: [Share] = [],
+             plugins: [Share] = [], mcpServers: [Share] = []) {
+            self.recommendations = recommendations
+            self.fix = fix
+            self.skills = skills
+            self.agents = agents
+            self.plugins = plugins
+            self.mcpServers = mcpServers
+        }
+
+        init(json: JSONValue) {
+            if let listed = json["recommendations"]?.arrayValue {
+                recommendations = listed.compactMap { item in
+                    guard let key = item["key"]?.stringValue else { return nil }
+                    return Recommendation(key: key, pct: Int((item["pct"]?.doubleValue ?? 0).rounded()),
+                                          title: item["title"]?.stringValue ?? Self.titles[key] ?? key,
+                                          detail: item["detail"]?.stringValue)
+                }
+            } else {
+                recommendations = (json["behaviors"]?.arrayValue ?? []).compactMap { item in
+                    guard let key = item["key"]?.stringValue, let pct = item["pct"]?.doubleValue,
+                          pct >= Self.flagThreshold
+                    else { return nil }
+                    return Recommendation(key: key, pct: Int(pct.rounded()), title: Self.titles[key] ?? key, detail: nil)
+                }
+            }
+            fix = json["fix"].flatMap { fix in
+                let messages = (fix["messages"]?.arrayValue ?? []).compactMap(\.stringValue)
+                guard !messages.isEmpty else { return nil }
+                return Fix(keys: (fix["keys"]?.arrayValue ?? []).compactMap(\.stringValue), messages: messages)
+            }
+            func shares(_ name: String) -> [Share] {
+                (json[name]?.arrayValue ?? []).compactMap { item in
+                    guard let name = item["name"]?.stringValue else { return nil }
+                    return Share(name: name, pct: item["pct"]?.doubleValue ?? 0)
+                }
+            }
+            skills = shares("skills")
+            agents = shares("agents")
+            plugins = shares("plugins")
+            mcpServers = shares("mcp_servers")
+        }
+
+        /// The Fix button: "Fix this", "Fix both", "Fix all 3", or
+        /// "Fix 1 of 4" when the fix covers only some of what was flagged.
+        static func fixLabel(fixing: Int, flagged: Int) -> String {
+            if fixing < flagged { return "Fix \(fixing) of \(flagged)" }
+            switch fixing {
+            case 1: return "Fix this"
+            case 2: return "Fix both"
+            default: return "Fix all \(fixing)"
+            }
+        }
+
+        /// Largest first, the first `groupLimit`, and how many didn't fit.
+        static func top(_ shares: [Share]) -> (shown: [Share], more: Int) {
+            let sorted = shares.sorted { $0.pct > $1.pct }
+            let shown = Array(sorted.prefix(groupLimit))
+            return (shown, sorted.count - shown.count)
+        }
+    }
 
     init(json: JSONValue) {
         rateLimitsAvailable = json["rate_limits_available"]?.boolValue ?? false
         subscriptionType = json["subscription_type"]?.stringValue
         windows = Self.windows(json["rate_limits"], subscription: subscriptionType)
+        behaviors = json["behaviors"].flatMap { behaviors in
+            guard let day = behaviors["day"], let week = behaviors["week"] else { return nil }
+            return Behaviors(day: Attribution(json: day), week: Attribution(json: week))
+        }
         session = json["session"].map { session in
             Session(
                 costUSD: session["total_cost_usd"]?.doubleValue ?? 0,

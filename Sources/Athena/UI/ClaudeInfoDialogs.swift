@@ -165,6 +165,14 @@ private struct ClaudeAccountUsageContent: View {
                         .font(.system(size: 12))
                 }
             }
+            switch state {
+            case .loading:
+                ClaudeUsageAttributionView(behaviors: nil, loading: true)
+            case .loaded(let usage) where claudeAI:
+                ClaudeUsageAttributionView(behaviors: usage.behaviors, loading: false)
+            default:
+                EmptyView()
+            }
         }
         .task(id: attempt) {
             state = .loading

@@ -415,25 +415,31 @@ extension AppState {
 
     /// Sends a turn, starting the session first if it isn't up yet. A message
     /// typed mid-turn is queued and flushed when the agent goes idle.
-    func sendClaudeMessage(_ text: String) {
+    ///
+    /// `fromComposer: false` is a message Athena writes (a usage fix): it
+    /// leaves the composer's attachments and chips for the user's own next
+    /// message and carries no editor selection, as the extension sends it.
+    func sendClaudeMessage(_ text: String, fromComposer: Bool = true) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attachments = claudePendingAttachments
-        let contexts = claudePendingContexts
+        let attachments = fromComposer ? claudePendingAttachments : []
+        let contexts = fromComposer ? claudePendingContexts : []
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
         if attachments.isEmpty, contexts.isEmpty, handleLocalClaudeCommand(trimmed) { return }
-        let ideContext = claudeIDEContextNote()
-        recordClaudePromptForSuggestions(trimmed)
+        let ideContext = fromComposer ? claudeIDEContextNote() : nil
+        if fromComposer { recordClaudePromptForSuggestions(trimmed) }
 
         if claudeSessionInfo == nil && claudeEventTask == nil {
             startClaudeSession(resuming: claudeResumableSessionId)
         }
 
-        claudePendingAttachments = []
-        claudePendingContexts = []
         claudePromptSuggestion = nil
-        completeClaudeMilestones(ClaudeMilestone.completed(
-            bySendingWithSelection: contexts.contains { $0.kind == .selection } || claudeAutoContext?.lineRange != nil,
-            mode: claudePermissionMode))
+        if fromComposer {
+            claudePendingAttachments = []
+            claudePendingContexts = []
+            completeClaudeMilestones(ClaudeMilestone.completed(
+                bySendingWithSelection: contexts.contains { $0.kind == .selection } || claudeAutoContext?.lineRange != nil,
+                mode: claudePermissionMode))
+        }
 
         let isFirstPrompt = !claudeTimeline.contains { if case .user = $0.kind { return true }; return false }
         appendClaudeItem(.init(

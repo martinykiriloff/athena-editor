@@ -113,3 +113,23 @@ extension AppState {
         sendClaudeMessage("/compact")
     }
 }
+
+// MARK: - Usage fix
+
+extension AppState {
+
+    /// Account & Usage → "Fix…": asks for usage again so a fix the CLI has
+    /// since withdrawn isn't sent, then sends its prompts into the session
+    /// (queued behind a running turn), as the extension does.
+    func applyClaudeUsageFix(_ fix: ClaudeUsage.Attribution.Fix) async {
+        claudeInfoDialog = nil
+        let usage = try? await claudeAgentService.usage()
+        guard let behaviors = usage?.behaviors, behaviors.day.fix != nil || behaviors.week.fix != nil else {
+            appendClaudeNotice("The usage fix wasn’t fully sent. Open usage and try again.", level: .warning)
+            return
+        }
+        for message in fix.messages {
+            sendClaudeMessage(message, fromComposer: false)
+        }
+    }
+}
