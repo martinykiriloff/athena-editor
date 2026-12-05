@@ -466,19 +466,30 @@ extension AppState {
             payload = claudeNextTurnNotes.joined(separator: "\n") + "\n\n" + payload
             claudeNextTurnNotes = []
         }
+        // "@browser": Claude in Chrome connects for this turn, as in the
+        // extension (claude.ai sign-in only).
+        let wantsBrowser = claudeAuthMethodLabel == "Claude AI" && ClaudeChromeDialog.mentionsBrowser(trimmed)
+        if wantsBrowser {
+            payload = "<browser_instruction>\(ClaudeChromeDialog.browserInstruction)</browser_instruction>\n\n" + payload
+        }
         if let itemId = claudeTimeline.last?.id {
             claudeAwaitingReplay.append(ClaudeAwaitingReplay(itemId: itemId, payload: payload))
         }
 
         guard !claudeIsStreaming else {
             claudeQueuedMessages.append(payload)
+            if wantsBrowser { Task { await connectClaudeChrome(bySetting: false) } }
             return
         }
 
         claudeIsStreaming = true
         claudeStatus = "Thinking…"
         let service = claudeAgentService
-        Task { await service.send(text: payload) }
+        Task {
+            // Connected before the turn, so its tools are there for it.
+            if wantsBrowser { await connectClaudeChrome(bySetting: false) }
+            await service.send(text: payload)
+        }
     }
 
     /// Commands the panel handles itself rather than the CLI: `/clear` must
@@ -1016,6 +1027,7 @@ extension AppState {
             claudeOutputStyles = (payload["available_output_styles"]?.arrayValue ?? []).compactMap(\.stringValue)
             claudeOutputStyle = payload["output_style"]?.stringValue
             claudeUserOutputStylesDir = payload["user_output_styles_dir"]?.stringValue
+            connectClaudeChromeAtStartupIfEnabled()
             let models = ClaudeModelOption.list(fromInitialize: payload)
             if !models.isEmpty { claudeModels = models }
             if let kind = payload["feedback_mode"]?["kind"]?.stringValue {

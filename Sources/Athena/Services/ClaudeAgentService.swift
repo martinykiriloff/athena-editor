@@ -421,6 +421,39 @@ actor ClaudeAgentService {
         try await request(subtype: "get_sandbox_dialog", fields: [:])
     }
 
+    // MARK: Claude in Chrome
+
+    func chromeDialog() async throws -> ClaudeChromeDialog {
+        ClaudeChromeDialog(json: try await request(subtype: "get_chrome_dialog", fields: [:]))
+    }
+
+    /// Fails unless Claude in Chrome is connected in this session.
+    func chromeBrowsers() async throws -> [ClaudeChromeBrowser] {
+        ClaudeChromeBrowser.list(try await request(subtype: "get_chrome_browsers", fields: [:]))
+    }
+
+    /// Returns the chosen browser's name, when the CLI knows it.
+    func selectChromeBrowser(_ deviceId: String) async throws -> String? {
+        try await request(subtype: "select_chrome_browser", fields: ["device_id": deviceId])["name"]?.stringValue
+    }
+
+    /// Sets the MCP servers this session was given at run time (not those
+    /// from config files): Claude in Chrome's (`claude
+    /// --claude-in-chrome-mcp`), or none. Athena adds no other.
+    func setChromeMCPServer(_ command: (executable: String, arguments: [String])?) async throws {
+        var servers: [String: Any] = [:]
+        if let command {
+            servers[ClaudeChromeDialog.serverName] = ["type": "stdio", "command": command.executable, "args": command.arguments]
+        }
+        _ = try await request(subtype: "mcp_set_servers", fields: ["servers": servers])
+    }
+
+    /// `mode` nil lifts the override.
+    func setMCPPermissionModeOverride(_ server: String, mode: String?) async throws {
+        _ = try await request(subtype: "set_mcp_permission_mode_override",
+                              fields: ["serverName": server, "mode": mode ?? NSNull()])
+    }
+
     // MARK: - Sign-in
 
     /// Starts the CLI's browser sign-in (`claude_authenticate`): the URL to

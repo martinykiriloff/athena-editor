@@ -18,7 +18,8 @@ extension AppState {
             mcpServers: claudeMCPServers.isEmpty
                 ? (claudeSessionInfo?.mcpServers.map(\.name) ?? [])
                 : claudeMCPServers.map(\.name),
-            signedIn: claudeAuthStatus?.loggedIn == true
+            signedIn: claudeAuthStatus?.loggedIn == true,
+            chromeAvailable: claudeAuthStatus?.loggedIn == true && claudeAuthMethodLabel == "Claude AI"
         )
     }
 
@@ -41,6 +42,7 @@ extension AppState {
         case .memory:               openClaudeCustomize(.memory)
         case .slashCommands:        openClaudeCustomize(.skills)
         case .sandbox:              openClaudeSandbox()
+        case .chrome:               openClaudeChrome()
         case .plugins:              openClaudePlugins()
         case .openInTerminal:       openClaudeInTerminal()
         case .helpDocs:             NSWorkspace.shared.open(Self.claudeHelpURL)

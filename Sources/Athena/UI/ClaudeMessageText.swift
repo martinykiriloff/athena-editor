@@ -310,7 +310,7 @@ final class MessageTextView: NSTextView {
     /// clicks, links and dragging a selection away keep NSTextView's own
     /// handling.
     override func mouseDown(with event: NSEvent) {
-        guard let selection = transcriptSelection, let id = transcriptId, let window,
+        guard let selection = transcriptSelection, transcriptId != nil, let window,
               event.clickCount == 1,
               event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control])
         else {

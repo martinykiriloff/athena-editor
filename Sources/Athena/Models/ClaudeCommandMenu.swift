@@ -30,7 +30,7 @@ enum ClaudeMenuAction: Hashable, Sendable {
     case clearConversation, newConversation, resumeConversation
     case switchModel, accountUsage, thinking, effort, fastMode
     case status, outputStyles, instructions, openInTerminal, mcpServers, permissions
-    case hooks, memory, slashCommands, sandbox, plugins
+    case hooks, memory, slashCommands, sandbox, plugins, chrome
     case mcpServer(String)
     case generalConfig, focusView, switchAccount, signOut
     case helpDocs
@@ -71,7 +71,7 @@ enum ClaudeCommandMenu {
     static func items(thinkingOn: Bool, focusViewOn: Bool, cliCommands: [ClaudeSlashCommand],
                       effortLevel: String? = nil, effortAvailable: Bool = false,
                       fastModeAvailable: Bool = false, mcpServers: [String] = [],
-                      signedIn: Bool = false) -> [ClaudeMenuItem] {
+                      signedIn: Bool = false, chromeAvailable: Bool = false) -> [ClaudeMenuItem] {
         func action(_ section: ClaudeMenuSection, _ label: String, _ detail: String, _ action: ClaudeMenuAction,
                     isOn: Bool? = nil) -> ClaudeMenuItem {
             ClaudeMenuItem(id: "action:\(label)", section: section, label: label, detail: detail,
@@ -97,6 +97,12 @@ enum ClaudeCommandMenu {
             action(.customize, "Output styles", "Change response formatting style", .outputStyles),
             action(.customize, "Status", "Version, session, account, model and server details", .status),
             action(.customize, "Sandbox", "View and change how commands are sandboxed", .sandbox),
+        ]
+        // Behind a claude.ai sign-in, as in the extension.
+        if chromeAvailable {
+            items.append(action(.customize, "Claude in Chrome", "Open Claude in Chrome settings", .chrome))
+        }
+        items += [
             action(.customize, "Slash commands", "Browse slash commands", .slashCommands),
             action(.customize, "Memory", "View and manage what Claude remembers about this project", .memory),
             action(.customize, "Instructions", "Edit CLAUDE.md files", .instructions),

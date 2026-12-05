@@ -361,6 +361,21 @@ struct ClaudePanelSnapshotTests {
         try await render(view, state: state, name: "usage-attribution", size: CGSize(width: 420, height: 420))
     }
 
+    @Test func chromeDialog() async throws {
+        let state = makeState()
+        var dialog = ClaudeChromeDialog(json: .object([
+            "allowed": .bool(true), "subscriber": .bool(true), "installed": .bool(true), "connected": .bool(true),
+            "paired_browser": .string("Work Chrome"), "enabled_by_default": .bool(true), "at_startup": .bool(true),
+        ]))
+        dialog.enabledByDefault = true
+        state.claudeChrome = dialog
+        state.claudeChromeBrowsers = [
+            ClaudeChromeBrowser(deviceId: "d1", name: "Work Chrome", osPlatform: "macOS", current: true),
+            ClaudeChromeBrowser(deviceId: "d2", name: "Home Chrome", osPlatform: "macOS", current: false),
+        ]
+        try await render(ClaudeChromeDialogView(), state: state, name: "chrome-dialog", size: CGSize(width: 520, height: 520))
+    }
+
     @Test func wordSuggestionBar() async throws {
         let state = makeState()
         let bar = ClaudeWordSuggestionBar(

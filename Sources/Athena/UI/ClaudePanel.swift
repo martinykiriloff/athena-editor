@@ -93,6 +93,9 @@ struct ClaudePanel: View {
         .sheet(isPresented: Binding(get: { appState.claudeLogsOpen }, set: { appState.claudeLogsOpen = $0 })) {
             ClaudeLogView()
         }
+        .sheet(isPresented: Binding(get: { appState.claudeChromeOpen }, set: { appState.claudeChromeOpen = $0 })) {
+            ClaudeChromeDialogView().environment(appState)
+        }
         .sheet(isPresented: Binding(get: { appState.claudeSandboxOpen }, set: { appState.claudeSandboxOpen = $0 })) {
             ClaudeSandboxDialogView().environment(appState)
         }

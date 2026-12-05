@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Claude in Chrome, Remote Control) | `initialize` commands |
+| `/` command menu with sections: Context, Model, Customize, Settings, Slash Commands, Support, MCP servers; filter; "/" button | 🟡 (entries appear as their features land; missing: Remote Control) | `initialize` commands |
 | @-mention project files and folders (respects .gitignore, setting) | ✅ (the extension's `rg --files --follow --hidden` and excludes; ripgrep from the system or the Claude CLI's own; top level on an empty query; a typed folder narrows) | — |
 | Attach files, paste images, thumbnails with preview | ✅ (image pills show a thumbnail and W×H, click for a large preview, Esc closes; other files open; same pills on sent messages) | — |
 | Drop files (Shift while dragging) | ✅ | — |
@@ -129,7 +129,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Sign-in screen (Claude.ai subscription / Console / third-party docs; Continue in browser; pasted code); Switch account; Sign out; `/login` `/logout`; never-prompt setting | ✅ (request shapes checked against claude 2.1.337; a full browser sign-in and a real sign-out were not run, as they replace or remove the machine's credentials) | `claude_authenticate`, `claude_oauth_wait_for_completion`, `claude_oauth_callback`, `claude auth status/logout` |
 | Show logs (command palette: "Claude: Show Logs") | ✅ (launches, exits, stderr, refused control requests, `claude …` commands with secrets redacted; last 5000 lines, in memory) | — |
 | Onboarding checklist ("Learn Claude Code") | ✅ (the extension's five milestones, completed the same way, "Show me" pages whose suggestions fill the composer, Finish onboarding, `hideOnboarding` setting. The extension shows it only behind a server experiment gate Athena can't read, so Athena shows it until finished or hidden) | — |
-| Claude in Chrome; Remote Control; teleport | ❌ | `get_chrome_dialog`, `remote_control` |
+| Claude in Chrome | ✅ (Customize → "Claude in Chrome" behind a claude.ai sign-in: status, install / permissions / reconnect links, browser choice, "Enabled by default" via `claude edit-chrome-settings`; a session connects at start when the setting says so (`mcp_set_servers` with `claude --claude-in-chrome-mcp`, tools ask first), and `@browser` connects it for that turn. Not done: `@browser:` tab forms (they point at VS Code's tabs), and auto-allowing Chrome tools after `@browser`, which the extension gates on a server experiment Athena can't read) | `get_chrome_dialog`, `get_chrome_browsers`, `select_chrome_browser`, `mcp_set_servers` |
+| Remote Control; teleport | ❌ | `remote_control` |
 | Open in another VS Code window, Claude Desktop; marketplace review prompt; Python env | ➖ | — |
 
 ## Beyond the extension

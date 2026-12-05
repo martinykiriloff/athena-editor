@@ -29,6 +29,8 @@ struct ClaudePanelFlowTests {
         try "one\ntwo\nthree\n".write(to: dir.appending(path: "a.txt"), atomically: true, encoding: .utf8)
 
         let state = AppState()
+        // Never reach the user's real browser from a test session.
+        state.claudeChromeAutoConnect = false
         state.workspace = WorkspaceModel(rootURL: dir)
         state.trust.state = .trusted
         state.claudeModel = .haiku

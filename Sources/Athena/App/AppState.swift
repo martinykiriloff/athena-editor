@@ -646,6 +646,23 @@ final class AppState {
     var claudeCustomizeError: String?
     /// The Sandbox dialog.
     var claudeSandboxOpen: Bool = false
+    /// The Claude in Chrome dialog and what it shows.
+    var claudeChromeOpen: Bool = false
+    var claudeChrome: ClaudeChromeDialog?
+    var claudeChromeError: String?
+    var claudeChromeNotice: String?
+    var claudeChromeSaving: Bool = false
+    /// The extension was just opened for installing: say how to connect.
+    var claudeChromeInstallHint: Bool = false
+    /// Browsers the session's Chrome server can drive; nil while looking.
+    var claudeChromeBrowsers: [ClaudeChromeBrowser]?
+    var claudeChromeBrowserError: String?
+    var claudeChromeBrowserNotice: String?
+    var claudeChromeSwitchingTo: String?
+    /// Connect Claude in Chrome as a session starts when "Enabled by
+    /// default" says so. Live tests turn it off so they never reach the
+    /// user's real browser.
+    @ObservationIgnored var claudeChromeAutoConnect: Bool = true
     var claudeSandbox: ClaudeSandboxDialog?
     var claudeSandboxError: String?
     /// The Plugins dialog.
