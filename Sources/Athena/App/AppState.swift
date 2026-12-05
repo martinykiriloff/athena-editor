@@ -618,6 +618,12 @@ final class AppState {
     var claudeSpinnerVerbs: [String] = []
     /// The output style picker, when open.
     var claudeOutputStylePickerOpen: Bool = false
+    /// "Build a custom style".
+    var claudeOutputStyleBuilderOpen: Bool = false
+    /// The user-level styles folder the CLI reads (`initialize`'s
+    /// `user_output_styles_dir`).
+    var claudeUserOutputStylesDir: String?
+    @ObservationIgnored let claudeOutputStyleService = ClaudeOutputStyleService()
     /// Offer Bypass permissions (VS Code's `allowDangerouslySkipPermissions`).
     var claudeAllowBypassPermissions: Bool = false
     /// The MCP servers dialog: its list, the row to show, busy rows, the

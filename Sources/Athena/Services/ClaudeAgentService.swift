@@ -346,6 +346,13 @@ actor ClaudeAgentService {
         ClaudeStatusSection.sections(from: try await request(subtype: "get_status", fields: [:]))
     }
 
+    /// Re-reads the output-style folders (a style saved mid-session is
+    /// otherwise unseen until the next one) and returns the style names.
+    func reloadOutputStyles() async throws -> [String] {
+        let payload = try await request(subtype: "reload_output_styles", fields: [:])
+        return (payload["available_output_styles"]?.arrayValue ?? []).compactMap(\.stringValue)
+    }
+
     /// Plan limits and this session's totals.
     func usage() async throws -> ClaudeUsage {
         ClaudeUsage(json: try await request(subtype: "get_usage", fields: [:]))

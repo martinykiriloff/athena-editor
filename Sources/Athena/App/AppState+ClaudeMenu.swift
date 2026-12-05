@@ -133,3 +133,51 @@ extension AppState {
         }
     }
 }
+
+// MARK: - Output style builder
+
+extension AppState {
+
+    /// The folder this project's styles go in, where Claude runs.
+    var claudeOutputStyleProjectRoot: URL? { claudeTarget.workingDirectory ?? workspace?.rootURL }
+
+    /// The user's styles folder: the CLI's own answer, except through a
+    /// process wrapper (which may run the CLI elsewhere) — then this Mac's.
+    var claudeUserOutputStylesDirectory: URL {
+        ClaudeOutputStyleService.userDirectory(
+            reported: claudeProcessWrapper.isEmpty ? claudeUserOutputStylesDir : nil,
+            configHome: activeClaudeAccount.configDirectory)
+    }
+
+    /// Saves a built style, has the CLI re-read its styles, and — when the
+    /// CLI lists it — switches to it if asked and shows the style menu.
+    func saveClaudeOutputStyle(_ draft: ClaudeOutputStyleDraft, level: ClaudeOutputStyleDraft.Level,
+                               replace: Bool, switchNow: Bool) async -> ClaudeOutputStyleDraft.SaveOutcome {
+        guard let root = claudeOutputStyleProjectRoot else { return .failed("Open a folder first.") }
+        let result: ClaudeOutputStyleService.SaveResult
+        do {
+            result = try await claudeOutputStyleService.save(draft, level: level, projectRoot: root,
+                                                             userDirectory: claudeUserOutputStylesDirectory, replace: replace)
+        } catch let error as ClaudeOutputStyleError {
+            return .failed(error.message)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        guard case .saved(let file) = result else { return .exists }
+
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let styles: [String]
+        do {
+            styles = try await claudeAgentService.reloadOutputStyles()
+        } catch {
+            ClaudeLog.shared.warning("Output style saved at \(file.path) but the CLI could not reload its style list: \(Self.claudeRequestFailureText(error))")
+            return .savedWithoutReload
+        }
+        claudeOutputStyles = styles
+        guard styles.contains(name) else { return .savedWithoutReload }
+        if switchNow { setClaudeOutputStyle(name) }
+        claudeOutputStyleBuilderOpen = false
+        claudeOutputStylePickerOpen = true
+        return .saved
+    }
+}

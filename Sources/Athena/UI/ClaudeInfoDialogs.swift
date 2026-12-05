@@ -315,6 +315,19 @@ struct ClaudeOutputStylePicker: View {
                     .buttonStyle(.plain)
                 }
             }
+            Button {
+                appState.claudeOutputStyleBuilderOpen = true
+            } label: {
+                HStack {
+                    Image(systemName: "plus")
+                    Text("Build a custom style").font(.system(size: 12.5))
+                    Spacer()
+                }
+                .padding(8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
             Text("Saved for this project. Your own styles live in ~/.claude/output-styles.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)

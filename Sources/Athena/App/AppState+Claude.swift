@@ -1015,6 +1015,7 @@ extension AppState {
             claudeAccountInfo = ClaudeAccountInfo(json: payload["account"])
             claudeOutputStyles = (payload["available_output_styles"]?.arrayValue ?? []).compactMap(\.stringValue)
             claudeOutputStyle = payload["output_style"]?.stringValue
+            claudeUserOutputStylesDir = payload["user_output_styles_dir"]?.stringValue
             let models = ClaudeModelOption.list(fromInitialize: payload)
             if !models.isEmpty { claudeModels = models }
             if let kind = payload["feedback_mode"]?["kind"]?.stringValue {

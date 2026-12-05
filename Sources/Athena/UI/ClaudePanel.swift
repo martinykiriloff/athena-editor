@@ -113,9 +113,20 @@ struct ClaudePanel: View {
         }
         .sheet(isPresented: Binding(
             get: { appState.claudeOutputStylePickerOpen },
-            set: { appState.claudeOutputStylePickerOpen = $0 }
+            set: { open in
+                appState.claudeOutputStylePickerOpen = open
+                if !open { appState.claudeOutputStyleBuilderOpen = false }
+            }
         )) {
-            ClaudeOutputStylePicker().environment(appState)
+            // The builder stands in for the menu in the same sheet.
+            Group {
+                if appState.claudeOutputStyleBuilderOpen {
+                    ClaudeOutputStyleBuilder()
+                } else {
+                    ClaudeOutputStylePicker()
+                }
+            }
+            .environment(appState)
         }
         .sheet(isPresented: Binding(
             get: { appState.claudeRewindPickerOpen },
