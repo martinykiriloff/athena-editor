@@ -193,10 +193,13 @@ notarize: notarize-check
 # ATHENA_APPLICATION_SUPPORT). One shell line, so both runs share the folder.
 test:
 	@echo "🧪 Running tests…"
-	@set -e; export ATHENA_APPLICATION_SUPPORT="$$(mktemp -d -t athena-test-support)"; \
-	$(SWIFT_ENV) swift test $(TEST_FLAGS) --skip AthenaFileWatchTests; \
+	@set -e; set -o pipefail; export ATHENA_APPLICATION_SUPPORT="$$(mktemp -d -t athena-test-support)"; \
+	log="$$(mktemp -t athena-test-log)"; \
+	$(SWIFT_ENV) swift test $(TEST_FLAGS) --skip AthenaFileWatchTests 2>&1 | tee "$$log"; \
+	grep -q "Test run with .* passed" "$$log" || { echo "❌ The test run ended without its summary: it stopped partway, so not every test ran."; exit 1; }; \
 	echo "🧪 Running FileWatchService tests (own process — see AthenaFileWatchTests' header comment)…"; \
-	$(SWIFT_ENV) swift test $(TEST_FLAGS) --filter AthenaFileWatchTests
+	$(SWIFT_ENV) swift test $(TEST_FLAGS) --filter AthenaFileWatchTests 2>&1 | tee "$$log"; \
+	grep -q "Test run with .* passed" "$$log" || { echo "❌ The FileWatchService run ended without its summary."; exit 1; }
 
 # Local-model ghost-text benchmark (needs Ollama running and the models
 # pulled). Override ATHENA_FIM_MODELS / ATHENA_OLLAMA to choose what to measure.
