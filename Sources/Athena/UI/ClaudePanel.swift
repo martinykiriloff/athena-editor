@@ -167,6 +167,7 @@ struct ClaudePanel: View {
         .onChange(of: appState.claudeFocusRequest) { _, _ in inputFocused = true }
         .onChange(of: inputFocused, initial: true) { _, focused in
             appState.claudeInputFocused = focused
+            if !focused { appState.claudeDictationActive = false }
         }
         .onDisappear { appState.claudeInputFocused = false }
         // Each tab keeps its own unsent text.
@@ -817,6 +818,7 @@ struct ClaudePanel: View {
             if let usage = appState.claudeContextUsage {
                 ContextUsageRing(usage: usage)
             }
+            ClaudeMicButton()
             sendButton
         }
         .padding(.leading, appState.sf(4))

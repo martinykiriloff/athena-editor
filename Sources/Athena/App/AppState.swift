@@ -620,6 +620,9 @@ final class AppState {
     var claudeOutputStylePickerOpen: Bool = false
     /// "Build a custom style".
     var claudeOutputStyleBuilderOpen: Bool = false
+    /// Dictation Athena started in the composer and hasn't stopped. AppKit
+    /// doesn't say when the system ends it, so leaving the composer resets it.
+    var claudeDictationActive: Bool = false
     /// The user-level styles folder the CLI reads (`initialize`'s
     /// `user_output_styles_dir`).
     var claudeUserOutputStylesDir: String?
@@ -3976,7 +3979,12 @@ final class AppState {
         case .outdentLine:
             postEditorCommand(.outdent)
         case .selectNextOccurrence:
-            postEditorCommand(.selectNextOccurrence)
+            // ⌘D in the Claude composer dictates, as in the extension.
+            if claudeComposerHasKeyFocus {
+                toggleClaudeDictation()
+            } else {
+                postEditorCommand(.selectNextOccurrence)
+            }
         case .findReferences:
             postEditorCommand(.findReferences)
         case .renameSymbol:
