@@ -173,35 +173,117 @@ final class UpdateService {
         }
     }
 
+    /// Quits so the installer can swap the app, then relaunches it.
+    ///
+    /// AppKit refuses to quit while a sheet is open ("App termination
+    /// blocked by modal sheet"), and the update prompt is one, so every
+    /// sheet is closed first. The installer waits for this process to be
+    /// gone before it touches the installed app; if quitting is refused
+    /// anyway, `terminate` returns, the installer is stopped and nothing is
+    /// replaced.
     func installAndRelaunch(newAppURL: URL) {
-        let currentPath = Bundle.main.bundleURL.path
-        let newPath     = newAppURL.path
-        let scriptURL   = FileManager.default.temporaryDirectory
-                            .appendingPathComponent("athena-updater.sh")
-        let script = """
-        #!/bin/bash
-        sleep 2
-        rm -rf '\(currentPath)'
-        cp -r '\(newPath)' '\(currentPath)'
-        open '\(currentPath)'
-        """
-        do {
-            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o755],
-                ofItemAtPath: scriptURL.path
-            )
-            let proc = Process()
-            proc.executableURL  = URL(fileURLWithPath: "/bin/bash")
-            proc.arguments      = [scriptURL.path]
-            proc.standardOutput = FileHandle.nullDevice
-            proc.standardError  = FileHandle.nullDevice
-            try proc.run()
+        isPromptPresented = false
+        Task { @MainActor in
+            await Self.closeSheetsForQuit()
+
+            let installedURL = Bundle.main.bundleURL
+            guard Self.canReplace(installedURL) else {
+                state = .error("Athena can't update itself from \(installedURL.path). Move it to the Applications folder and try again.")
+                isPromptPresented = true
+                return
+            }
+            let installer: Process
+            do {
+                installer = try Self.launchInstaller(newApp: newAppURL, installedApp: installedURL,
+                                                     waitingFor: ProcessInfo.processInfo.processIdentifier)
+            } catch {
+                state = .error("Updater launch failed: \(error.localizedDescription)")
+                isPromptPresented = true
+                return
+            }
+
             NSApp.terminate(nil)
-        } catch {
-            state = .error("Updater launch failed: \(error.localizedDescription)")
+
+            // Only reached when quitting was refused: leave the app as it is.
+            if installer.isRunning { installer.terminate() }
+            state = .error("Athena couldn't quit to finish the update, so nothing was changed. Close any open dialogs and try again.")
+            isPromptPresented = true
         }
     }
+
+    // MARK: - Installing
+
+    /// Closes the sheets on every window, waiting briefly for SwiftUI's own
+    /// to animate away and ending any still open after that.
+    static func closeSheetsForQuit(in windows: @MainActor () -> [NSWindow] = { NSApp.windows },
+                                   waitingUpTo limit: Duration = .seconds(2)) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: limit)
+        while clock.now < deadline, windows().contains(where: { $0.attachedSheet != nil }) {
+            try? await clock.sleep(until: clock.now.advanced(by: .milliseconds(50)))
+        }
+        for window in windows() {
+            while let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+                if window.attachedSheet === sheet { break }
+            }
+        }
+    }
+
+    /// Only a real app bundle is ever replaced.
+    nonisolated static func canReplace(_ app: URL) -> Bool {
+        let path = app.standardizedFileURL.path
+        return app.pathExtension == "app" && path != "/" && path.split(separator: "/").count >= 2
+    }
+
+    /// Runs the installer script detached from this process's lifetime:
+    /// it outlives Athena, which is the point.
+    static func launchInstaller(newApp: URL, installedApp: URL, waitingFor pid: Int32,
+                                relaunch: Bool = true) throws -> Process {
+        let scriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("athena-updater-\(UUID().uuidString).sh")
+        try installerScript.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        let proc = Process()
+        proc.executableURL  = URL(fileURLWithPath: "/bin/bash")
+        // Paths go in as arguments, never pasted into the script.
+        proc.arguments      = [scriptURL.path, String(pid), newApp.path, installedApp.path, relaunch ? "1" : "0"]
+        proc.standardInput  = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError  = FileHandle.nullDevice
+        try proc.run()
+        return proc
+    }
+
+    /// `$1` the pid to wait for, `$2` the new app, `$3` the installed app,
+    /// `$4` 1 to open it afterwards. Waits (up to a minute) for Athena to
+    /// exit and gives up without touching anything if it doesn't; copies
+    /// the new app beside the old one first, so a failed copy leaves the
+    /// installed app as it was.
+    nonisolated static let installerScript = """
+    #!/bin/bash
+    pid="$1"; new="$2"; dest="$3"; relaunch="$4"
+    case "$dest" in *.app) ;; *) exit 2 ;; esac
+    for _ in $(seq 1 600); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then exit 1; fi
+    staged="$dest.updating"
+    old="$dest.previous"
+    rm -rf "$staged"
+    if ! /usr/bin/ditto "$new" "$staged"; then rm -rf "$staged"; exit 1; fi
+    rm -rf "$old"
+    if ! mv "$dest" "$old"; then rm -rf "$staged"; exit 1; fi
+    if mv "$staged" "$dest"; then
+        rm -rf "$old"
+    else
+        mv "$old" "$dest"
+    fi
+    rm -f "$0"
+    if [ "$relaunch" = 1 ]; then /usr/bin/open "$dest"; fi
+    exit 0
+    """
 
     // MARK: - Version comparison
 
