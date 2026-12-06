@@ -45,20 +45,15 @@ private func performAction(_ action: KeyAction) {
 struct AthenaCommands: Commands {
 
     // Persisted via UserDefaults so Commands (which can't read @Environment)
-    // can bind the Auto Save toggle and read the recent-paths list.
+    // can bind the Auto Save toggle and read the recent-folders list.
     @AppStorage("athenaAutoSave")    private var autoSave   = false
-    @AppStorage("athenaRecentPaths") private var recentRaw  = ""
+    /// Read only so the menu redraws when the list changes.
+    @AppStorage(AppState.recentWorkspacesKey) private var recentRaw = ""
 
-    private var recentURLs: [URL] {
-        recentRaw
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .map { URL(fileURLWithPath: String($0)) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
-    }
-
-    private func isDir(_ path: String) -> Bool {
-        var flag: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &flag) && flag.boolValue
+    /// File ▸ Open Recent: recently opened folders only, as in VS Code.
+    private var recentFolders: [URL] {
+        _ = recentRaw
+        return AppState.openRecentFolders()
     }
 
     var body: some Commands {
@@ -148,21 +143,17 @@ struct AthenaCommands: Commands {
             .keyboardShortcut("o", modifiers: [.command, .shift])
 
             Menu("Open Recent") {
-                if recentURLs.isEmpty {
-                    Text("No Recent Items")
+                if recentFolders.isEmpty {
+                    Text("No Recent Folders")
                 } else {
-                    ForEach(recentURLs, id: \.path) { url in
-                        Button(url.lastPathComponent) {
-                            if isDir(url.path) {
-                                NotificationCenter.default.post(name: .athenaOpenWorkspace, object: url)
-                            } else {
-                                NotificationCenter.default.post(name: .athenaOpenFile, object: url)
-                            }
+                    ForEach(recentFolders, id: \.path) { url in
+                        Button(AppState.abbreviatedPath(url.path)) {
+                            NotificationCenter.default.post(name: .athenaOpenWorkspace, object: url)
                         }
                     }
                     Divider()
                     Button("Clear Recent") {
-                        UserDefaults.standard.set("", forKey: "athenaRecentPaths")
+                        AppState.clearRecentWorkspaces()
                     }
                 }
             }

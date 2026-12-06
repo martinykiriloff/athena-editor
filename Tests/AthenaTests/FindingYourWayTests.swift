@@ -59,6 +59,63 @@ struct RecentWorkspaceTests {
 
         #expect(AppState.recentWorkspacePaths(in: defaults) == [dir.path])
     }
+
+    // MARK: File ▸ Open Recent
+
+    @Test func openRecentListsOnlyFoldersStillOnDisk() throws {
+        let older = try makeDir(), newer = try makeDir()
+        defer {
+            try? FileManager.default.removeItem(at: older)
+            try? FileManager.default.removeItem(at: newer)
+        }
+        let file = older.appendingPathComponent("index.ts")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        let defaults = scratchDefaults()
+        // A file (from an older list) and a folder since deleted are left out.
+        defaults.set([newer.path, file.path, "/does/not/exist", older.path].joined(separator: "\n"),
+                     forKey: AppState.recentWorkspacesKey)
+
+        #expect(AppState.openRecentFolders(in: defaults).map(\.path) == [newer.path, older.path])
+    }
+
+    @Test func openRecentIgnoresFilesInTheOldMixedList() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("app.swift")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        let defaults = scratchDefaults()
+        defaults.set([file.path, dir.path].joined(separator: "\n"), forKey: "athenaRecentPaths")
+
+        #expect(AppState.openRecentFolders(in: defaults).map(\.path) == [dir.path])
+    }
+
+    @Test func clearEmptiesTheListAndItStaysEmpty() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = scratchDefaults()
+        // Folders in the old list would seed an absent list again.
+        defaults.set(dir.path, forKey: "athenaRecentPaths")
+        AppState.registerRecentWorkspace(dir, in: defaults)
+        #expect(AppState.openRecentFolders(in: defaults).count == 1)
+
+        AppState.clearRecentWorkspaces(in: defaults)
+        #expect(AppState.openRecentFolders(in: defaults).isEmpty)
+        #expect(AppState.recentWorkspacePaths(in: defaults).isEmpty)
+
+        AppState.registerRecentWorkspace(dir, in: defaults)
+        #expect(AppState.openRecentFolders(in: defaults).map(\.path) == [dir.path])
+    }
+
+    @Test func menuLabelsShortenTheHomeFolder() {
+        let home = "/Users/someone"
+        #expect(AppState.abbreviatedPath("/Users/someone/Sites/shop", home: home) == "~/Sites/shop")
+        #expect(AppState.abbreviatedPath("/Users/someone", home: home) == "~")
+        // Only a whole folder name counts as inside home.
+        #expect(AppState.abbreviatedPath("/Users/someone2/shop", home: home) == "/Users/someone2/shop")
+        #expect(AppState.abbreviatedPath("/opt/work", home: home) == "/opt/work")
+        #expect(AppState.abbreviatedPath("/Users/someone/x", home: "/Users/someone/") == "~/x")
+        #expect(AppState.abbreviatedPath("/x", home: "/") == "/x")
+    }
 }
 
 // MARK: - Settings search

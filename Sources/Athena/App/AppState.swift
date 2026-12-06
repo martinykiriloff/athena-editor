@@ -1126,7 +1126,6 @@ final class AppState {
             placeNewTab(tab, in: side)
 
             statusMessage = "Opened \(url.lastPathComponent)"
-            AppState.registerRecentPath(url)
             await fileWatchService.watchFile(url)
             if side == .primary { await persistSession() }
             return
@@ -1144,7 +1143,6 @@ final class AppState {
             placeNewTab(tab, in: side)
 
             statusMessage = "Opened \(url.lastPathComponent)"
-            AppState.registerRecentPath(url)
             await fileWatchService.watchFile(url)
             if side == .primary { await persistSession() }
 
@@ -1304,7 +1302,6 @@ final class AppState {
         statusMessage = url.lastPathComponent
 
         try? await settingsService.setValue(url.path, for: "lastWorkspacePath")
-        AppState.registerRecentPath(url)
         AppState.registerRecentWorkspace(url)
         loadPersistedBreakpoints(for: url)
 
@@ -2002,7 +1999,6 @@ final class AppState {
                 setTabs(groupTabs, in: side)
             }
             statusMessage = "Saved \(newURL.lastPathComponent)"
-            AppState.registerRecentPath(newURL)
             if let previousURL = tab.fileURL {
                 await fileWatchService.stopWatchingFile(previousURL)
                 gitLineChanges.removeValue(forKey: previousURL)
@@ -2059,18 +2055,6 @@ final class AppState {
         focusedGroup   = .primary
         statusMessage = ""
         diffViewerChange = nil
-    }
-
-    /// Registers `url` at the top of the recent-paths list (max 15 entries).
-    static func registerRecentPath(_ url: URL) {
-        let key   = "athenaRecentPaths"
-        var paths = (UserDefaults.standard.string(forKey: key) ?? "")
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .map(String.init)
-        let path  = url.path
-        paths.removeAll { $0 == path }
-        paths.insert(path, at: 0)
-        UserDefaults.standard.set(Array(paths.prefix(15)).joined(separator: "\n"), forKey: key)
     }
 
     // MARK: - NPM Scripts
