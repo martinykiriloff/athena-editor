@@ -488,6 +488,8 @@ enum Language: String, Sendable, CaseIterable {
     case graphql
     case env
     case dockerfile
+    case prisma
+    case astro
 
     /// Returns the file extensions associated with this language.
     var fileExtensions: [String] {
@@ -525,6 +527,8 @@ enum Language: String, Sendable, CaseIterable {
         case .graphql:    return ["graphql", "gql"]
         case .env:        return ["env"]
         case .dockerfile: return ["dockerfile"]
+        case .prisma:     return ["prisma"]
+        case .astro:      return ["astro"]
         }
     }
 
@@ -590,6 +594,8 @@ enum Language: String, Sendable, CaseIterable {
         case .graphql: return "GraphQL"
         case .env: return ".env"
         case .dockerfile: return "Dockerfile"
+        case .prisma: return "Prisma"
+        case .astro: return "Astro"
         }
     }
 
@@ -600,11 +606,11 @@ enum Language: String, Sendable, CaseIterable {
         case .python, .yaml, .shell, .ruby, .toml, .graphql, .env, .dockerfile:
             return "#"
         case .swift, .typescript, .javascript, .rust, .go, .css, .ds,
-             .php, .java, .kotlin, .c, .cpp:
+             .php, .java, .kotlin, .c, .cpp, .prisma:
             return "//"
         case .sql:
             return "--"
-        case .json, .html, .isml, .markdown, .plaintext, .image, .vue, .svelte:
+        case .json, .html, .isml, .markdown, .plaintext, .image, .vue, .svelte, .astro:
             return ""
         }
     }

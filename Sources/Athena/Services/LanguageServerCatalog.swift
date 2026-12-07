@@ -18,6 +18,12 @@ struct LanguageServerSpec: Sendable, Equatable {
     var installCommand: String
     /// Languages sharing one install (CSS/HTML/JSON, TS/JS) share one notice.
     var noticeKey: String
+    /// The server must be told where TypeScript's `lib` folder is
+    /// (`initializationOptions.typescript.tsdk`), as astro-ls requires.
+    var needsTypeScriptSDK: Bool = false
+    /// Whether a missing install is worth a notice. False where the editor
+    /// is complete without one (Markdown), so every README doesn't nag.
+    var announcesMissing: Bool = true
 }
 
 /// A resolved server launch.
@@ -118,9 +124,94 @@ enum LanguageServerCatalog {
                 serverName: "svelteserver",
                 installCommand: "npm install -g svelte-language-server typescript",
                 noticeKey: "svelte")
+        // Each launch below was checked with a real `initialize` handshake.
+        case .php:
+            return npmServer("intelephense", ["--stdio"], package: "intelephense", key: "php")
+        case .shell:
+            return npmServer("bash-language-server", ["start"], package: "bash-language-server", key: "shell")
+        case .graphql:
+            return npmServer("graphql-lsp", ["server", "-m", "stream"], package: "graphql-language-service-cli", key: "graphql")
+        case .prisma:
+            return npmServer("prisma-language-server", ["--stdio"], package: "@prisma/language-server", key: "prisma")
+        case .astro:
+            var spec = npmServer("astro-ls", ["--stdio"], package: "@astrojs/language-server typescript", key: "astro")
+            spec.needsTypeScriptSDK = true
+            return spec
+        case .dockerfile:
+            return npmServer("docker-langserver", ["--stdio"], package: "dockerfile-language-server-nodejs", key: "dockerfile")
+        case .sql:
+            return npmServer("sql-language-server", ["up", "--method", "stdio"], package: "sql-language-server", key: "sql")
+        case .c, .cpp:
+            // Ships with the Xcode Command Line Tools.
+            return LanguageServerSpec(
+                executable: "clangd", arguments: [],
+                fallbackPaths: ["/usr/bin/clangd", "/Library/Developer/CommandLineTools/usr/bin/clangd"] + brewPaths("clangd"),
+                serverName: "clangd", installCommand: "xcode-select --install",
+                noticeKey: "clangd")
+        case .toml:
+            return LanguageServerSpec(
+                executable: "taplo", arguments: ["lsp", "stdio"],
+                fallbackPaths: brewPaths("taplo")
+                    + [(NSHomeDirectory() as NSString).appendingPathComponent(".cargo/bin/taplo")],
+                serverName: "taplo", installCommand: "cargo install taplo-cli --features lsp",
+                noticeKey: "toml")
+        case .ruby:
+            // Handshake-checked; reports problems only by pull diagnostics.
+            return LanguageServerSpec(
+                executable: "ruby-lsp", arguments: [],
+                fallbackPaths: brewPaths("ruby-lsp")
+                    + [(NSHomeDirectory() as NSString).appendingPathComponent(".gem/bin/ruby-lsp")],
+                serverName: "ruby-lsp", installCommand: "gem install ruby-lsp",
+                noticeKey: "ruby")
+        // Not installed on the machine these were written on, so their
+        // launch commands are the servers' documented ones, untested here.
+        case .markdown:
+            return LanguageServerSpec(
+                executable: "marksman", arguments: ["server"], fallbackPaths: brewPaths("marksman"),
+                serverName: "marksman", installCommand: "brew install marksman",
+                noticeKey: "markdown", announcesMissing: false)
+        case .java:
+            return LanguageServerSpec(
+                executable: "jdtls", arguments: [], fallbackPaths: brewPaths("jdtls"),
+                serverName: "jdtls", installCommand: "brew install jdtls",
+                noticeKey: "java")
+        case .kotlin:
+            return LanguageServerSpec(
+                executable: "kotlin-language-server", arguments: [],
+                fallbackPaths: brewPaths("kotlin-language-server"),
+                serverName: "kotlin-language-server", installCommand: "brew install kotlin-language-server",
+                noticeKey: "kotlin")
         default:
             return nil
         }
+    }
+
+    private static func npmServer(_ executable: String, _ arguments: [String], package: String, key: String) -> LanguageServerSpec {
+        LanguageServerSpec(
+            executable: executable, arguments: arguments, fallbackPaths: brewPaths(executable),
+            serverName: executable, installCommand: "npm install -g \(package)", noticeKey: key)
+    }
+
+    /// TypeScript's `lib` folder for a server that needs it: the project's
+    /// own TypeScript first, else one installed beside the server (a global
+    /// `npm install -g <server> typescript` puts them side by side).
+    static func typeScriptSDK(workspace: URL, serverExecutable: String,
+                              exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String? {
+        let local = workspace.appendingPathComponent("node_modules/typescript/lib").path
+        if exists(local + "/typescript.js") { return local }
+        var directory = URL(fileURLWithPath: serverExecutable).resolvingSymlinksInPath().deletingLastPathComponent()
+        for _ in 0..<8 {
+            for candidate in [directory.appendingPathComponent("typescript/lib").path,
+                              directory.appendingPathComponent("node_modules/typescript/lib").path,
+                              directory.appendingPathComponent("lib/node_modules/typescript/lib").path]
+            where exists(candidate + "/typescript.js") {
+                return candidate
+            }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path { break }
+            directory = parent
+        }
+        return nil
     }
 
     /// Languages whose server command can be overridden in Settings.

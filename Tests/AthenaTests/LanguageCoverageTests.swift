@@ -373,7 +373,9 @@ private func plain(of token: String, in text: String, _ language: Language) -> B
 
     @Test func noNoticeWhereThereIsNoServer() {
         #expect(ToolCheckService.languageServerNotice(for: .swift) == nil)
-        #expect(ToolCheckService.languageServerNotice(for: .sql) == nil)
+        #expect(ToolCheckService.languageServerNotice(for: .isml) == nil)
+        #expect(ToolCheckService.languageServerNotice(for: .plaintext) == nil)
+        // Markdown has one (marksman) but is complete without it: no notice.
         #expect(ToolCheckService.languageServerNotice(for: .markdown) == nil)
     }
 }

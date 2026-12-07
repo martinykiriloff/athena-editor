@@ -33,7 +33,7 @@ given) · ❓ waiting on a decision.
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 4.1 | Language servers: ESLint, Tailwind, PHP, Java, Kotlin, C/C++, Ruby, Bash, TOML, Markdown, GraphQL, Prisma, Astro, Dockerfile, SQL | ⬜ | catalog entries + install hints |
+| 4.1 | Language servers: ESLint, Tailwind, PHP, Java, Kotlin, C/C++, Ruby, Bash, TOML, Markdown, GraphQL, Prisma, Astro, Dockerfile, SQL | 🟡 | Done: PHP (intelephense), Bash, GraphQL, Prisma, Astro (TypeScript SDK passed), Dockerfile, SQL, C/C++ (clangd), TOML (taplo), Ruby (ruby-lsp), each started by a real test here; Java (jdtls), Kotlin and Markdown (marksman) use their documented commands, not run here (not installed). Prisma and Astro are new languages (highlighting, comments, folding). Pull diagnostics for servers that only report on request (ruby-lsp), `workspaceFolders` in initialize, servers run in the project folder. Left: ESLint and Tailwind beside the main server |
 | 4.2 | Debuggers: Go (Delve), Rust/C/C++ (lldb-dap), Chrome / browser (js-debug `pwa-chrome`), PHP (Xdebug) | ⬜ | |
 | 4.3 | Test runners: Playwright, Mocha, Go, Cargo, PHPUnit, RSpec | ⬜ | |
 | 4.4 | Test coverage in the gutter and a coverage view (lcov, Istanbul JSON, coverage.py, Go cover profiles) | ⬜ | |

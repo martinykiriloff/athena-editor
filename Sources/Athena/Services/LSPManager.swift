@@ -74,6 +74,20 @@ actor LSPManager {
     /// hierarchies, linked editing, file operations) per running server.
     /// Unlike the symbol features, an absent entry means "not supported".
     var extraCapabilities: [Language: LSPExtraCapabilities] = [:]
+    /// Servers that report problems only when asked (`textDocument/diagnostic`,
+    /// LSP 3.17), from `initialize` or a later `client/registerCapability`.
+    /// Athena doesn't claim pull support itself, so servers able to push
+    /// (the vscode-* ones switch on that claim) keep pushing.
+    private var pullsDiagnostics: Set<Language> = []
+    /// Servers seen sending `publishDiagnostics`; never pulled from after.
+    private var pushesDiagnostics: Set<Language> = []
+    /// Last `resultId` per file, sent back so the server can answer "unchanged".
+    private var diagnosticResultIds: [URL: String] = [:]
+    /// Bumped per file on every change; a pending pull runs only if it is
+    /// still the latest, so typing coalesces into one request.
+    private var diagnosticPullGeneration: [URL: Int] = [:]
+    /// How long after the last change a pull waits.
+    static let diagnosticPullDelay: Duration = .milliseconds(300)
 
     // MARK: - Public API
 
@@ -103,6 +117,18 @@ actor LSPManager {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: launch.executable)
         process.arguments = launch.arguments
+        // Servers resolve the project from their working folder too (ruby-lsp
+        // writes its bundle there, clangd and pylsp look for config files);
+        // otherwise they'd run in the app's own folder, `/` from Finder.
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: workspaceURL.path, isDirectory: &isFolder), isFolder.boolValue {
+            process.currentDirectoryURL = workspaceURL
+        }
+        // The user's login-shell PATH, not the minimal one a Finder-launched
+        // app gets: npm-installed servers start with `#!/usr/bin/env node`.
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = await resolvedUserPath()
+        process.environment = environment
 
         let stdinPipe  = Pipe()
         let stdoutPipe = Pipe()
@@ -139,9 +165,16 @@ actor LSPManager {
         startReadingLoop(for: language, process: process, stdoutHandle: server.stdoutHandle)
 
         // Send initialize
-        let initParams: [String: Any] = [
+        var initializationOptions: [String: Any] = [:]
+        if LanguageServerCatalog.spec(for: language)?.needsTypeScriptSDK == true,
+           let sdk = LanguageServerCatalog.typeScriptSDK(workspace: workspaceURL, serverExecutable: launch.executable) {
+            initializationOptions["typescript"] = ["tsdk": sdk]
+        }
+        var initParams: [String: Any] = [
             "processId": ProcessInfo.processInfo.processIdentifier,
             "rootUri": workspaceURL.absoluteString,
+            // The LSP 3.6+ form; some servers (ruby-lsp) read only this.
+            "workspaceFolders": [["uri": workspaceURL.absoluteString, "name": workspaceURL.lastPathComponent]],
             "capabilities": [
                 "textDocument": [
                     // `snippetSupport: true` tells the server it's safe to send
@@ -211,11 +244,21 @@ actor LSPManager {
             ],
         ]
 
+        // Only servers that need options get them; the others keep the
+        // initialize request they were tested with.
+        if !initializationOptions.isEmpty {
+            initParams["initializationOptions"] = initializationOptions
+        }
         let initReply = try await sendRequest(method: "initialize", params: initParams, language: language)
         let caps = Self.symbolCapabilities(fromInitializeReply: initReply)
         supportsDocumentHighlight[language] = caps.documentHighlight
         supportsWorkspaceSymbol[language] = caps.workspaceSymbol
         extraCapabilities[language] = Self.extraCapabilities(fromInitializeReply: initReply)
+        if Self.advertisesPullDiagnostics(initializeReply: initReply) {
+            pullsDiagnostics.insert(language)
+        } else {
+            pullsDiagnostics.remove(language)
+        }
 
         // Send initialized notification (no id, no response expected)
         sendNotification(method: "initialized", params: [:], language: language)
@@ -232,6 +275,7 @@ actor LSPManager {
         servers[language]?.process.terminate()
         servers[language] = nil
         extraCapabilities[language] = nil
+        forgetPullDiagnostics(for: language)
     }
 
     /// Cleans up after `process` (the language server for `language`) exits —
@@ -250,6 +294,7 @@ actor LSPManager {
         }
         servers[language] = nil
         extraCapabilities[language] = nil
+        forgetPullDiagnostics(for: language)
     }
 
     /// Requests completions at the given position. `triggerCharacter`, when
@@ -774,6 +819,7 @@ actor LSPManager {
             ],
         ]
         sendNotification(method: "textDocument/didChange", params: params, language: language)
+        schedulePullDiagnostics(for: fileURL, language: language)
     }
 
     /// Notifies the language server that a file has been opened in the editor.
@@ -792,6 +838,7 @@ actor LSPManager {
             ],
         ]
         sendNotification(method: "textDocument/didOpen", params: params, language: language)
+        schedulePullDiagnostics(for: fileURL, language: language)
     }
 
     /// Notifies the language server that a file has been closed in the editor.
@@ -800,6 +847,8 @@ actor LSPManager {
         guard servers[language] != nil else { return }
 
         documentVersions.removeValue(forKey: fileURL)
+        diagnosticResultIds.removeValue(forKey: fileURL)
+        diagnosticPullGeneration.removeValue(forKey: fileURL)
 
         let params: [String: Any] = [
             "textDocument": ["uri": fileURL.absoluteString],
@@ -1118,7 +1167,7 @@ actor LSPManager {
             if let id = LSPRequestID(json["id"]) {
                 handleServerRequest(id: id, method: method, params: json["params"] as? [String: Any], language: language)
             } else {
-                handleNotification(method: method, params: json["params"] as? [String: Any])
+                handleNotification(method: method, params: json["params"] as? [String: Any], language: language)
             }
         } else if let id = json["id"] as? Int {
             // Resolve the pending continuation for a request response.
@@ -1205,8 +1254,21 @@ actor LSPManager {
             // One `null` per requested section: "use your defaults".
             let count = (params?["items"] as? [Any])?.count ?? 0
             sendResponse(id: id, result: Array(repeating: NSNull(), count: count), language: language)
-        case "window/workDoneProgress/create", "client/registerCapability",
-             "client/unregisterCapability", "window/showMessageRequest":
+        case "client/registerCapability":
+            if Self.registrations(params, include: "textDocument/diagnostic") {
+                pullsDiagnostics.insert(language)
+                pullAllOpenDocuments(language: language)
+            }
+            sendResponse(id: id, result: NSNull(), language: language)
+        case "client/unregisterCapability":
+            if Self.registrations(params, include: "textDocument/diagnostic", key: "unregisterations") {
+                pullsDiagnostics.remove(language)
+            }
+            sendResponse(id: id, result: NSNull(), language: language)
+        case "workspace/diagnostic/refresh":
+            sendResponse(id: id, result: NSNull(), language: language)
+            pullAllOpenDocuments(language: language)
+        case "window/workDoneProgress/create", "window/showMessageRequest":
             sendResponse(id: id, result: NSNull(), language: language)
         default:
             sendResponse(id: id, error: ["code": -32601, "message": "Method not found: \(method)"], language: language)
@@ -1223,8 +1285,11 @@ actor LSPManager {
     /// Dispatches a JSON-RPC notification pushed by the server (no matching
     /// pending request). Currently only `textDocument/publishDiagnostics` is
     /// handled; anything else is silently ignored.
-    private func handleNotification(method: String, params: [String: Any]?) {
+    private func handleNotification(method: String, params: [String: Any]?, language: Language) {
         guard method == "textDocument/publishDiagnostics", let params else { return }
+        // A server that pushes has chosen push: the vscode-* servers offer
+        // pull too, and pulling them as well would double every request.
+        pushesDiagnostics.insert(language)
         parseDiagnostics(from: params)
     }
 
@@ -1235,11 +1300,15 @@ actor LSPManager {
             let uriString = params["uri"] as? String,
             let url = URL(string: uriString)
         else { return }
-        if let raw = params["diagnostics"], let data = try? JSONSerialization.data(withJSONObject: raw) {
-            rawDiagnostics[url] = data
-        }
+        publishDiagnostics(params["diagnostics"] as? [[String: Any]] ?? [], for: url)
+    }
 
-        let rawDiagnostics = params["diagnostics"] as? [[String: Any]] ?? []
+    /// Records the server's raw diagnostics for `url` (code actions echo them
+    /// back) and yields the parsed list — pushed and pulled alike.
+    private func publishDiagnostics(_ rawDiagnostics: [[String: Any]], for url: URL) {
+        if let data = try? JSONSerialization.data(withJSONObject: rawDiagnostics) {
+            self.rawDiagnostics[url] = data
+        }
 
         let diagnostics: [Diagnostic] = rawDiagnostics.compactMap { entry in
             guard
@@ -1272,6 +1341,94 @@ actor LSPManager {
         case 3:  return .information
         case 4:  return .hint
         default: return .error
+        }
+    }
+
+    // MARK: - Pull diagnostics
+
+    /// Whether the `initialize` reply offers `textDocument/diagnostic`.
+    static func advertisesPullDiagnostics(initializeReply data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = object["result"] as? [String: Any],
+              let caps = result["capabilities"] as? [String: Any],
+              let provider = caps["diagnosticProvider"]
+        else { return false }
+        return !(provider is NSNull) && (provider as? Bool) != false
+    }
+
+    /// Whether a (un)registerCapability request's list names `method`.
+    /// The spec misspells the unregister key "unregisterations".
+    static func registrations(_ params: [String: Any]?, include method: String,
+                              key: String = "registrations") -> Bool {
+        let list = params?[key] as? [[String: Any]] ?? []
+        return list.contains { ($0["method"] as? String) == method }
+    }
+
+    /// The diagnostics in a `textDocument/diagnostic` reply: `.full(items,
+    /// resultId)`, `.unchanged` (keep what's shown), or nil for an error.
+    enum PulledDiagnostics {
+        case full([[String: Any]], resultId: String?)
+        case unchanged(resultId: String?)
+    }
+
+    static func parsePulledDiagnostics(from data: Data) -> PulledDiagnostics? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["error"] == nil,
+              let result = object["result"] as? [String: Any]
+        else { return nil }
+        let resultId = result["resultId"] as? String
+        if (result["kind"] as? String) == "unchanged" { return .unchanged(resultId: resultId) }
+        return .full(result["items"] as? [[String: Any]] ?? [], resultId: resultId)
+    }
+
+    private func schedulePullDiagnostics(for url: URL, language: Language) {
+        guard pullsDiagnostics.contains(language), !pushesDiagnostics.contains(language) else { return }
+        let generation = (diagnosticPullGeneration[url] ?? 0) + 1
+        diagnosticPullGeneration[url] = generation
+        Task {
+            let clock = ContinuousClock()
+            try? await clock.sleep(until: clock.now + Self.diagnosticPullDelay)
+            await self.pullDiagnostics(for: url, language: language, generation: generation)
+        }
+    }
+
+    /// Whether Athena asks `language`'s server for diagnostics (true) or
+    /// waits for it to push them (false).
+    func isPullingDiagnostics(for language: Language) -> Bool {
+        pullsDiagnostics.contains(language) && !pushesDiagnostics.contains(language)
+    }
+
+    private func forgetPullDiagnostics(for language: Language) {
+        pullsDiagnostics.remove(language)
+        pushesDiagnostics.remove(language)
+        diagnosticResultIds = diagnosticResultIds.filter { Language.detect(from: $0.key) != language }
+    }
+
+    private func pullAllOpenDocuments(language: Language) {
+        for url in documentVersions.keys where Language.detect(from: url) == language {
+            schedulePullDiagnostics(for: url, language: language)
+        }
+    }
+
+    private func pullDiagnostics(for url: URL, language: Language, generation: Int) async {
+        guard diagnosticPullGeneration[url] == generation,
+              pullsDiagnostics.contains(language), !pushesDiagnostics.contains(language), servers[language] != nil,
+              let version = documentVersions[url]
+        else { return }
+        var params: [String: Any] = ["textDocument": ["uri": url.absoluteString]]
+        if let previous = diagnosticResultIds[url] { params["previousResultId"] = previous }
+        guard let reply = try? await sendRequest(method: "textDocument/diagnostic", params: params, language: language),
+              let pulled = Self.parsePulledDiagnostics(from: reply)
+        else { return }
+        // The file changed or closed while the server worked: a newer pull
+        // is already scheduled, and these results describe old text.
+        guard diagnosticPullGeneration[url] == generation, documentVersions[url] == version else { return }
+        switch pulled {
+        case .full(let items, let resultId):
+            diagnosticResultIds[url] = resultId
+            publishDiagnostics(items, for: url)
+        case .unchanged(let resultId):
+            if let resultId { diagnosticResultIds[url] = resultId }
         }
     }
 

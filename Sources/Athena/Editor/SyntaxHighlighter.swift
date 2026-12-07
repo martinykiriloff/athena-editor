@@ -533,6 +533,33 @@ final class SyntaxHighlighter {
             add(#"#[^\n]*"#, color: cmt)
 
         // --------------------------------------------------------------------
+        // Astro: frontmatter (`---` fenced TypeScript) and HTML-like markup
+        // with `{ }` expressions and `client:`/`set:` directives.
+        case .astro:
+            add(#"^---\s*$"#.inlineMultiline, color: kw)
+            add(#"\b(import|export|const|let|function|return|await|from|as|interface|type|if|else|for|of)\b"#, color: kw, group: 1)
+            add(#"</?([a-zA-Z][a-zA-Z0-9.-]*)(?=[\s/>]|$)"#, color: fn, group: 1)
+            add(#"\b([a-zA-Z:][a-zA-Z0-9_:.-]*)(?=\s*=)"#, color: typ, group: 1)
+            add(#"(?<=\s)((?:client|set|is|define|transition|server):[a-zA-Z-]+)"#, color: kw, group: 1)
+            add(#""(?:[^"\\]|\\.)*""#, color: str)
+            add(#"'(?:[^'\\]|\\.)*'"#, color: str)
+            add(#"`(?:[^`\\]|\\.)*`"#, color: str)
+            add(#"<!--[\s\S]*?-->"#, color: cmt)
+            add(#"//[^\n]*"#, color: cmt)
+
+        // --------------------------------------------------------------------
+        // Prisma schema: blocks, field types and attributes.
+        case .prisma:
+            add(#"\b(model|enum|datasource|generator|type|view)\b"#, color: kw, group: 1)
+            add(#"\b(String|Int|BigInt|Float|Decimal|Boolean|DateTime|Json|Bytes|Unsupported)\b"#, color: typ, group: 1)
+            add(#"\b([A-Z][A-Za-z0-9_]*)\b"#, color: typ, group: 1)
+            add(#"@@?[A-Za-z_][A-Za-z0-9_.]*"#, color: fn)
+            add(#"\b(true|false|null)\b"#, color: kw, group: 1)
+            add(#"-?\b\d+(?:\.\d+)?\b"#, color: num)
+            add(#""(?:[^"\\\n]|\\.)*""#, color: str)
+            add(#"//[^\n]*"#, color: cmt)
+
+        // --------------------------------------------------------------------
         case .graphql:
             let gqlKeywords = [
                 "query", "mutation", "subscription", "fragment", "on", "type", "interface", "enum",

@@ -57,10 +57,12 @@ struct LexicalRules: Sendable, Equatable {
                                 quotes: [dq, sq])
         case .graphql:
             return LexicalRules(lineComment: u("#"), quotes: [dq])
+        case .prisma:
+            return LexicalRules(lineComment: u("//"), quotes: [dq])
         // Indentation- or keyword-structured (or markup/config) languages:
         // no bracket structure worth folding on, so fall back to indentation.
         case .python, .html, .isml, .markdown, .image, .plaintext,
-             .yaml, .sql, .shell, .ruby, .vue, .svelte, .toml, .env, .dockerfile:
+             .yaml, .sql, .shell, .ruby, .vue, .svelte, .toml, .env, .dockerfile, .astro:
             return nil
         }
     }

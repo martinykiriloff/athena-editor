@@ -101,6 +101,7 @@ enum HighlightPlanner {
         switch language {
         case .swift, .typescript, .javascript, .rust, .go, .css, .ds, .sql: return ["/*", "*/"]
         case .html, .vue, .svelte: return ["<!--", "-->"]
+        case .astro:    return ["<!--", "-->", "`", "---"]
         case .isml:     return ["<!--", "-->", "--->"]
         case .python, .toml, .graphql: return ["\"\"\"", "'''"]
         case .markdown: return ["```"]
@@ -109,7 +110,7 @@ enum HighlightPlanner {
         case .c, .cpp:  return ["/*", "*/", "R\""]
         case .ruby:     return ["=begin", "=end", "<<"]
         case .shell, .dockerfile: return ["<<"]
-        case .json, .plaintext, .image, .yaml, .env: return []
+        case .json, .plaintext, .image, .yaml, .env, .prisma: return []
         }
     }
 
@@ -119,7 +120,7 @@ enum HighlightPlanner {
         switch language {
         case .markdown: return ["*", "`", "[", "]", "(", ")"]
         case .isml:     return ["{", "}", "$"]
-        case .vue, .svelte: return ["{", "}"]
+        case .vue, .svelte, .astro: return ["{", "}"]
         default:        return []
         }
     }

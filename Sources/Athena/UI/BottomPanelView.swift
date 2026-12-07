@@ -313,7 +313,7 @@ struct ProblemsView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .help("Go to \(diagnostic.fileURL.lastPathComponent):\(diagnostic.line):\(diagnostic.column)")
-                                .accessibilityLabel("\(diagnostic.severity) \(diagnostic.message)")
+                                .accessibilityLabel(String(describing: diagnostic.severity) + " " + diagnostic.message)
                                 .accessibilityValue("\(diagnostic.fileURL.lastPathComponent), line \(diagnostic.line), column \(diagnostic.column)")
                                 .accessibilityHint("Go to problem")
 

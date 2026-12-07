@@ -201,6 +201,8 @@ private struct TabItemView: View {
         case .c, .cpp:             return .blue
         case .vue:                 return .green
         case .svelte:              return .orange
+        case .astro:               return .orange
+        case .prisma:              return .indigo
         }
     }
 }

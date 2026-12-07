@@ -40,7 +40,7 @@ actor ToolCheckService {
     nonisolated static func languageServerNotice(for language: Language) -> ToolNotice? {
         // Swift falls back to `xcrun sourcekit-lsp`, which always
         // resolves, so a missing server can't be told apart there.
-        guard let spec = LanguageServerCatalog.spec(for: language) else { return nil }
+        guard let spec = LanguageServerCatalog.spec(for: language), spec.announcesMissing else { return nil }
         let label: String
         let servers: String
         switch language {

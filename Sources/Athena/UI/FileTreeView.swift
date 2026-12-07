@@ -457,7 +457,7 @@ private struct FileNodeRow<Menu: View>: View {
         switch language {
         case .swift, .typescript, .javascript, .python, .rust, .go, .json, .css, .html, .ds,
              .yaml, .sql, .shell, .php, .java, .kotlin, .c, .cpp, .ruby, .vue, .svelte,
-             .toml, .graphql, .env, .dockerfile:
+             .toml, .graphql, .env, .dockerfile, .prisma, .astro:
             return "doc.text.fill"
         case .isml:
             return "curlybraces.square.fill"
@@ -494,6 +494,8 @@ private struct FileNodeRow<Menu: View>: View {
         case .c, .cpp:             return .blue
         case .vue:                 return .green
         case .svelte:              return .orange
+        case .astro:               return .orange
+        case .prisma:              return .indigo
         }
     }
 }
