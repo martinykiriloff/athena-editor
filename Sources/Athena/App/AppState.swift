@@ -130,6 +130,9 @@ final class AppState {
     /// True while a push/pull/fetch runs, so the panel can disable the
     /// buttons and show progress instead of letting a second sync start.
     var isGitSyncing: Bool = false
+    /// Claude is writing the commit message (Source Control ✨).
+    var isGeneratingCommitMessage = false
+    @ObservationIgnored var commitMessageTask: Task<Void, Never>?
     /// Source Control panel toggle between Changes and History — lives here
     /// (not in the view) so "File History" from a file row can switch it.
     var gitPanelShowsHistory: Bool = false

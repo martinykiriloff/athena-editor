@@ -1,0 +1,61 @@
+# Gap roadmap: what Athena lacks next to WebStorm, VS Code, Cursor and Devin
+
+Tracking list for closing every gap found in the comparison of 2026-12-07.
+Each item ships as its own build-tested, committed step. Status: ⬜ not
+started · 🟡 in progress or partial · ✅ done · ⛔ not possible as asked (why
+given) · ❓ waiting on a decision.
+
+## 1. AI inside the editor (Cursor)
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 1.1 | AI commit message from the staged diff | ✅ | Source Control ✨ in the message box; `claude -p` on Haiku with no tools, MCP or hooks; follows the last 10 subjects; diff cut at 60k characters |
+| 1.2 | ⌘K inline edit of a selection, with a diff to accept or reject | ⬜ | |
+| 1.3 | Next-edit prediction (suggest the next change, not only at the caret) | ⬜ | builds on inline completions |
+| 1.4 | Codebase index and search by meaning (`@codebase` in the Claude panel) | ⬜ | local index; no code leaves the Mac except to Claude |
+| 1.5 | AI explanation of an error / "Fix with Claude" from Problems | ⬜ | |
+
+## 2. Agents (Devin, Cursor background agents)
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 2.1 | Background agents: a task runs headless in its own worktree, shows progress, ends in a branch and an optional PR | ⬜ | local, `claude -p` + `gh` |
+| 2.2 | Remote Control and teleport | ❓ | publishes sessions to claude.ai; needs the user's OK for a live check |
+
+## 3. Refactoring and inspections (WebStorm)
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 3.1 | "Refactor This" menu (⌃T): extract variable / constant / function / method, move, inline, change signature, from the language server's `refactor.*` actions | ⬜ | |
+| 3.2 | Project-wide inspections: run the type checker and linter over the whole project into Problems | ⬜ | `tsc --noEmit`, ESLint, pyright/ruff, `go vet`, `cargo check` |
+
+## 4. Languages, debugging, tests
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 4.1 | Language servers: ESLint, Tailwind, PHP, Java, Kotlin, C/C++, Ruby, Bash, TOML, Markdown, GraphQL, Prisma, Astro, Dockerfile, SQL | ⬜ | catalog entries + install hints |
+| 4.2 | Debuggers: Go (Delve), Rust/C/C++ (lldb-dap), Chrome / browser (js-debug `pwa-chrome`), PHP (Xdebug) | ⬜ | |
+| 4.3 | Test runners: Playwright, Mocha, Go, Cargo, PHPUnit, RSpec | ⬜ | |
+| 4.4 | Test coverage in the gutter and a coverage view (lcov, Istanbul JSON, coverage.py, Go cover profiles) | ⬜ | |
+| 4.5 | CPU profiler for Node (`--cpu-prof`) with a flame chart | ⬜ | |
+
+## 5. Editor
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 5.1 | Vim mode | ⬜ | |
+| 5.2 | Jupyter notebooks: open, edit and run `.ipynb` cells | ⬜ | runs through the user's Jupyter install |
+| 5.3 | Tree-sitter highlighting | ❓ | needs a new package (SwiftTreeSitter + grammars); CLAUDE.md asks to justify dependencies |
+
+## 6. Ecosystem and environment
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 6.1 | Docker panel: containers, images, logs, start/stop, Compose | ⬜ | `docker` CLI |
+| 6.2 | Settings sync between Macs through a synced folder (iCloud Drive or any) | ⬜ | no server needed |
+| 6.3 | Remote development over SSH: files, terminal, search, language servers on the host | ⬜ | |
+| 6.4 | Dev Containers: open a folder inside its container | ⬜ | `devcontainer` CLI / `docker exec` |
+| 6.5 | Live collaboration (Live Share / Code With Me) | ❓ | over the internet needs a relay server; on the same network it can be direct |
+| 6.6 | Extensions | ❓ | ADR 0001 chose built-in Features over extensions; a VS Code extension host is a Node runtime plus the VS Code API |
+| 6.7 | Localization | ❓ | which languages |
+| 6.8 | Windows and Linux | ⛔ | Athena is AppKit + SwiftUI, which exist only on macOS; it would be a different app |

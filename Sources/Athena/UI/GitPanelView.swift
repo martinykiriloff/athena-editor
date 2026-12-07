@@ -172,6 +172,32 @@ struct GitPanelView: View {
 
     // MARK: - Commit Section
 
+    /// ✨ in the message box: Claude writes the message from what's staged.
+    private var generateMessageButton: some View {
+        let working = appState.isGeneratingCommitMessage
+        let nothingStaged = appState.gitStatus.staged.isEmpty
+        return Button { appState.generateCommitMessage() } label: {
+            Group {
+                if working {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: appState.sf(11)))
+                }
+            }
+            .frame(width: appState.sf(20), height: appState.sf(20))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(nothingStaged && !working ? Color.secondary.opacity(0.4) : Color.accentColor)
+        .disabled(nothingStaged && !working)
+        .padding(appState.sf(3))
+        .help(working ? "Stop writing the message"
+              : nothingStaged ? "Stage changes to have Claude write the message"
+              : "Write the commit message with Claude, from the staged changes")
+        .accessibilityLabel(working ? "Stop writing the commit message" : "Write the commit message with Claude")
+    }
+
     private var commitSection: some View {
         VStack(spacing: appState.sf(6)) {
             // TextEditor with placeholder overlay
@@ -200,6 +226,7 @@ struct GitPanelView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .overlay(alignment: .topTrailing) { generateMessageButton }
 
             HStack(spacing: appState.sf(6)) {
                 // Commit button

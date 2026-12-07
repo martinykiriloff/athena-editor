@@ -99,4 +99,34 @@ actor ClaudeCLICommandService {
         }
         return nil
     }
+
+    // MARK: - One-shot prompts
+
+    /// Asks Claude one thing and returns its answer: `claude -p` with no
+    /// tools, no MCP servers, no hooks and no saved session, `input` on
+    /// stdin after `prompt`. For small jobs like a commit message.
+    func ask(_ prompt: String, system: String, input: Data?, model: String = "haiku",
+             in directory: URL?, account: ClaudeAccount,
+             launch: ClaudeLaunchSettings = ClaudeLaunchSettings()) async throws -> String {
+        let arguments = ["-p", "--model", model, "--tools", "", "--strict-mcp-config",
+                         "--no-session-persistence", "--settings", #"{"disableAllHooks":true}"#,
+                         "--output-format", "json", "--system-prompt", system, prompt]
+        let output = try await run(arguments, in: directory, account: account, launch: launch, input: input)
+        return try Self.answer(from: output)
+    }
+
+    /// The `result` of `--output-format json`, from output that may carry
+    /// warnings before it. Throws the CLI's message when it reports an error.
+    static func answer(from output: String) throws -> String {
+        for line in output.split(separator: "\n").reversed() {
+            guard let reply = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)),
+                  reply["type"]?.stringValue == "result" else { continue }
+            let text = reply["result"]?.stringValue ?? ""
+            if reply["is_error"]?.boolValue == true {
+                throw ClaudeCLICommandError.failed(text.isEmpty ? "Claude couldn't answer." : text)
+            }
+            return text
+        }
+        throw ClaudeCLICommandError.failed("Claude Code gave no answer.")
+    }
 }

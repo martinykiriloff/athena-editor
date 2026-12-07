@@ -294,6 +294,19 @@ actor GitService {
         }
     }
 
+    /// Everything staged, as a commit would record it (renames detected,
+    /// no colour, no external diff tool).
+    func stagedDiff(at url: URL) async throws -> String {
+        try await run(args: ["diff", "--cached", "--no-color", "--no-ext-diff", "-M"], at: url)
+    }
+
+    /// The latest commit subjects, newest first; empty in a repo with no
+    /// commits yet.
+    func recentSubjects(limit: Int = 10, at url: URL) async -> [String] {
+        guard let output = try? await run(args: ["log", "-n", String(limit), "--format=%s"], at: url) else { return [] }
+        return output.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+
     /// Unified diff for a single commit (`git show <hash>`), reused by
     /// `AppState.openDiffViewer(forCommit:)` to feed the same
     /// `UnifiedDiffParser`/`DiffViewerView` rendering path as the working-tree
