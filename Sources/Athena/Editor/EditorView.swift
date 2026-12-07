@@ -121,6 +121,9 @@ struct EditorView: NSViewRepresentable {
     /// (⌥⇧F12, "Find All References") and hands the results off to
     /// `AppState` to populate the References panel.
     var onFindReferences: (Int, Int) async -> Void = { _, _ in }
+    /// "Fix / Explain with Claude" from the ⌘. menu: the problems on the
+    /// caret's line.
+    var onAskClaudeAboutProblems: ([Diagnostic], ProblemRequest) -> Void = { _, _ in }
     /// ⌘K in this editor: the selection (or caret) to edit with Claude.
     var onInlineEditRequest: (InlineEditTarget) -> Void = { _ in }
     /// Whether an accepted ⌘K edit could be applied.
@@ -1392,12 +1395,16 @@ extension EditorView {
             menu.popUp(positioning: nil, at: caretMenuPoint(in: tv), in: tv)
         }
 
+        /// Problems the ⌘. menu's Claude items act on.
+        private var pendingClaudeProblems: [Diagnostic] = []
+
         private func showQuickFixMenu(_ actions: [CodeAction], in tv: NSTextView) {
             pendingCodeActions = actions
             let menu = NSMenu()
             menu.autoenablesItems = false
 
-            if actions.isEmpty {
+            pendingClaudeProblems = Self.diagnostics(parent.diagnostics, onLineOf: tv.selectedRange().location, in: tv.string)
+            if actions.isEmpty, pendingClaudeProblems.isEmpty {
                 let item = NSMenuItem(title: "No code actions available", action: nil, keyEquivalent: "")
                 item.isEnabled = false
                 menu.addItem(item)
@@ -1416,8 +1423,42 @@ extension EditorView {
                 }
                 menu.addItem(item)
             }
+            if !pendingClaudeProblems.isEmpty {
+                if !actions.isEmpty { menu.addItem(.separator()) }
+                let fix = NSMenuItem(title: "Fix with Claude", action: #selector(claudeProblemChosen(_:)), keyEquivalent: "")
+                fix.target = self
+                fix.tag = 0
+                fix.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+                menu.addItem(fix)
+                let explain = NSMenuItem(title: "Explain with Claude", action: #selector(claudeProblemChosen(_:)), keyEquivalent: "")
+                explain.target = self
+                explain.tag = 1
+                menu.addItem(explain)
+            }
 
             menu.popUp(positioning: nil, at: caretMenuPoint(in: tv), in: tv)
+        }
+
+        @objc private func claudeProblemChosen(_ sender: NSMenuItem) {
+            let problems = pendingClaudeProblems
+            pendingClaudeProblems = []
+            parent.onAskClaudeAboutProblems(problems, sender.tag == 0 ? .fix : .explain)
+        }
+
+        /// The diagnostics on the (1-based) line holding `location`.
+        static func diagnostics(_ all: [Diagnostic], onLineOf location: Int, in text: String) -> [Diagnostic] {
+            guard !all.isEmpty else { return [] }
+            let ns = text as NSString
+            let end = min(max(location, 0), ns.length)
+            var line = 1
+            var search = NSRange(location: 0, length: end)
+            while true {
+                let found = ns.range(of: "\n", options: .literal, range: search)
+                guard found.location != NSNotFound else { break }
+                line += 1
+                search = NSRange(location: NSMaxRange(found), length: end - NSMaxRange(found))
+            }
+            return all.filter { $0.line == line }
         }
 
         /// Just below the caret, in the text view's coordinates.

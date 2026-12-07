@@ -71,3 +71,38 @@ extension AppState {
         }
     }
 }
+
+// MARK: - Claude
+
+@MainActor
+extension AppState {
+
+    /// "Fix with Claude" / "Explain with Claude": sends the problems, with
+    /// the code around each, to the Claude panel.
+    func askClaude(about diagnostics: [Diagnostic], _ request: ProblemRequest) async {
+        guard !diagnostics.isEmpty else { return }
+        var texts: [URL: String] = [:]
+        for url in Set(diagnostics.map(\.fileURL)) {
+            if let tab = openTabs.first(where: { $0.fileURL == url }) ?? secondaryGroup?.tabs.first(where: { $0.fileURL == url }) {
+                texts[url] = tab.content
+            } else {
+                texts[url] = await Self.readTextFile(url)
+            }
+        }
+        let items = diagnostics.sorted(by: Self.problemOrder).map { d in
+            ProblemPrompt.Item(diagnostic: d, path: relativePath(of: d.fileURL),
+                               excerpt: texts[d.fileURL].flatMap { ProblemPrompt.excerpt(of: $0, around: d.line) })
+        }
+        showClaudePanel = true
+        sendClaudeMessage(ProblemPrompt(request: request, items: items).message, fromComposer: false)
+        claudeFocusRequest += 1
+    }
+
+    /// A text file's contents, read off the main thread; nil when it can't
+    /// be read as UTF-8.
+    nonisolated static func readTextFile(_ url: URL) async -> String? {
+        await Task.detached(priority: .userInitiated) {
+            try? String(contentsOf: url, encoding: .utf8)
+        }.value
+    }
+}

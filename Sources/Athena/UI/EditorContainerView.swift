@@ -419,6 +419,9 @@ struct CodeEditorView: View {
                     guard let fileURL = tab.fileURL else { return }
                     await appState.findReferences(fileURL: fileURL, line: line - 1, character: col - 1)
                 },
+                onAskClaudeAboutProblems: { problems, request in
+                    Task { await appState.askClaude(about: problems, request) }
+                },
                 onInlineEditRequest: { target in
                     appState.beginInlineEdit(tabId: tab.id, target: target)
                 },

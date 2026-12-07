@@ -13,7 +13,7 @@ given) · ❓ waiting on a decision.
 | 1.2 | ⌘K inline edit of a selection, with a diff to accept or reject | ✅ | ⌘K in the editor (Edit ▸ Edit with Claude…): instruction bar above the file, Sonnet edits the selection or writes at the caret, line diff preview, follow-ups refine, Accept applies as one undoable change (only where the original still is) |
 | 1.3 | Next-edit prediction (suggest the next change, not only at the caret) | ✅ | already in Athena (`NextEditDriver`): after a pause the likely next edit is struck through and previewed; Tab jumps, Tab applies |
 | 1.4 | Codebase index and search by meaning (`@codebase` in the Claude panel) | ⬜ | local index; no code leaves the Mac except to Claude |
-| 1.5 | AI explanation of an error / "Fix with Claude" from Problems | ⬜ | |
+| 1.5 | AI explanation of an error / "Fix with Claude" from Problems | ✅ | Problems: ✨ button and context menu (Fix / Explain, per problem or all in a file); ⌘. menu: Fix / Explain with Claude for the caret line's problems. The message carries each problem with numbered code around it |
 
 ## 2. Agents (Devin, Cursor background agents)
 

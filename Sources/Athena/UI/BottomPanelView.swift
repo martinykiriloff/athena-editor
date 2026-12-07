@@ -304,27 +304,68 @@ struct ProblemsView: View {
                 if !fileDiagnostics.isEmpty {
                     Section {
                         ForEach(fileDiagnostics) { diagnostic in
-                            Button {
-                                Task { await appState.navigateToDiagnostic(diagnostic) }
-                            } label: {
-                                DiagnosticRowView(diagnostic: diagnostic)
-                                    .contentShape(Rectangle())
+                            HStack(spacing: 0) {
+                                Button {
+                                    Task { await appState.navigateToDiagnostic(diagnostic) }
+                                } label: {
+                                    DiagnosticRowView(diagnostic: diagnostic)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Go to \(diagnostic.fileURL.lastPathComponent):\(diagnostic.line):\(diagnostic.column)")
+                                .accessibilityLabel("\(diagnostic.severity) \(diagnostic.message)")
+                                .accessibilityValue("\(diagnostic.fileURL.lastPathComponent), line \(diagnostic.line), column \(diagnostic.column)")
+                                .accessibilityHint("Go to problem")
+
+                                Button {
+                                    Task { await appState.askClaude(about: [diagnostic], .fix) }
+                                } label: {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: appState.sf(11)))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, appState.sf(6))
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Fix with Claude")
+                                .accessibilityLabel("Fix with Claude")
                             }
-                            .buttonStyle(.plain)
-                            .help("Go to \(diagnostic.fileURL.lastPathComponent):\(diagnostic.line):\(diagnostic.column)")
-                            .accessibilityLabel("\(diagnostic.severity) \(diagnostic.message)")
-                            .accessibilityValue("\(diagnostic.fileURL.lastPathComponent), line \(diagnostic.line), column \(diagnostic.column)")
-                            .accessibilityHint("Go to problem")
+                            .contextMenu { problemMenu([diagnostic]) }
                         }
                     } header: {
                         Text(fileURL.lastPathComponent)
                             .font(.system(size: appState.sf(11), weight: .semibold))
                             .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .contextMenu {
+                                Button("Fix All in File with Claude") {
+                                    Task { await appState.askClaude(about: fileDiagnostics, .fix) }
+                                }
+                                Button("Explain All in File with Claude") {
+                                    Task { await appState.askClaude(about: fileDiagnostics, .explain) }
+                                }
+                            }
                     }
                 }
             }
         }
         .listStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func problemMenu(_ diagnostics: [Diagnostic]) -> some View {
+        Button("Fix with Claude") {
+            Task { await appState.askClaude(about: diagnostics, .fix) }
+        }
+        Button("Explain with Claude") {
+            Task { await appState.askClaude(about: diagnostics, .explain) }
+        }
+        Divider()
+        Button("Copy Message") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(diagnostics.map(\.message).joined(separator: "\n"), forType: .string)
+        }
     }
 }
 
