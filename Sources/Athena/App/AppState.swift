@@ -66,6 +66,12 @@ final class AppState {
     /// Files double-clicked while their preview open was still reading the
     /// file; `openFile` opens them permanent instead. See `keepOpen(_:)`.
     @ObservationIgnored var pendingPins: Set<URL> = []
+    /// Asked before switching projects closes tabs with unsaved changes;
+    /// given their titles. A test replaces it — the default is a modal alert.
+    @ObservationIgnored var askAboutUnsavedTabs: @MainActor ([String]) -> UnsavedTabsChoice = AppState.askAboutUnsavedTabsWithAlert
+    /// Above zero while a project is being switched: the tab layout is
+    /// half-torn-down then, so it must not be saved as either project's.
+    @ObservationIgnored var workspaceSwitchDepth = 0
     // Hot exit (see AppState+Session.swift).
     @ObservationIgnored var sessionStore = SessionStore()
     @ObservationIgnored var pendingSessionSnapshot: SessionSnapshot?
@@ -1261,7 +1267,22 @@ final class AppState {
     }
 
     /// Opens a workspace directory, builds the file tree, and refreshes Git status.
+    ///
+    /// Switching from another project closes that project's tabs first (after
+    /// asking about unsaved changes — Cancel keeps everything as it is) and
+    /// remembers them for when it is opened again; the new project's own tabs
+    /// are then restored.
     func openWorkspace(_ url: URL) async {
+        let switching = workspace.map { $0.rootURL.standardizedFileURL.path != url.standardizedFileURL.path } ?? false
+        if switching {
+            guard await confirmClosingAllTabs() else { return }
+            await persistSession()
+        }
+        workspaceSwitchDepth += 1
+        var depthHeld = true
+        defer { if depthHeld { workspaceSwitchDepth -= 1 } }
+        if switching { await closeAllEditorTabs() }
+
         // Tear down any language servers (and their diagnostics) left over from
         // a previously open workspace before switching roots. This must be
         // awaited before any file in the new workspace can be opened, otherwise
@@ -1312,6 +1333,9 @@ final class AppState {
         // panel is first opened in a launch.
         await loadSFCCConnections()
         await restoreSession(for: url)
+        workspaceSwitchDepth -= 1
+        depthHeld = false
+        await persistSession()
     }
 
     // MARK: - Large-file mode
@@ -1818,10 +1842,9 @@ final class AppState {
             activeTabId = tab.id
         }
 
-        // Re-save immediately so a since-deleted file silently drops out of
-        // the session instead of being retried (and skipped) on every future
-        // launch or reopen of this same folder.
-        await persistSession()
+        // `openWorkspace` re-saves right after, so a since-deleted file
+        // silently drops out of the session instead of being retried (and
+        // skipped) on every future launch or reopen of this same folder.
     }
 
     /// Persists the current tab layout (open files + active tab + per-tab
@@ -1829,8 +1852,8 @@ final class AppState {
     /// the `"workspaceSessions"` settings entry, so `restoreSession(for:)` can
     /// rebuild it next time this folder is opened. Untitled (unsaved) tabs
     /// have no `fileURL` and are intentionally not persisted.
-    private func persistSession() async {
-        guard let ws = workspace else { return }
+    func persistSession() async {
+        guard workspaceSwitchDepth == 0, let ws = workspace else { return }
         var sessions: [String: WorkspaceSession] = await settingsService.value(for: "workspaceSessions", default: [:])
         let tabs = openTabs.compactMap { tab -> SessionTab? in
             guard let url = tab.fileURL else { return nil }
@@ -2036,6 +2059,14 @@ final class AppState {
     }
 
     func closeFolder() async {
+        // Unsaved changes are asked about, as when switching projects; the
+        // tabs are remembered for when this folder is opened again.
+        guard await confirmClosingAllTabs() else { return }
+        await persistSession()
+        workspaceSwitchDepth += 1
+        defer { workspaceSwitchDepth -= 1 }
+        await closeAllEditorTabs()
+
         // Must be awaited before any new workspace/file can be opened — see the
         // comment in openWorkspace(_:) for why an unawaited Task here would let a
         // stale, wrong-rootUri server keep serving the next-opened workspace.

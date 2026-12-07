@@ -7,6 +7,14 @@ import SwiftUI
 
 // MARK: - Panels
 
+/// The answer when closing tabs with unsaved changes (switching projects,
+/// Close Folder).
+enum UnsavedTabsChoice: Sendable, Equatable {
+    case saveAll
+    case discard
+    case cancel
+}
+
 enum SidebarPanel: String, Sendable, CaseIterable {
     case files, git, search, database, sfcc, npm, debug, outline, testing
 }
