@@ -92,6 +92,14 @@ struct ClaudePanel: View {
                                     set: { appState.claudeWorktreeDialogOpen = $0 })) {
             ClaudeWorktreeDialog().environment(appState)
         }
+        .sheet(isPresented: Binding(get: { appState.backgroundAgentDialogOpen },
+                                    set: { appState.backgroundAgentDialogOpen = $0 })) {
+            BackgroundAgentDialog().environment(appState)
+        }
+        .sheet(isPresented: Binding(get: { appState.backgroundAgentsOpen },
+                                    set: { appState.backgroundAgentsOpen = $0 })) {
+            BackgroundAgentsView().environment(appState)
+        }
         .sheet(isPresented: Binding(get: { appState.claudeLogsOpen }, set: { appState.claudeLogsOpen = $0 })) {
             ClaudeLogView()
         }

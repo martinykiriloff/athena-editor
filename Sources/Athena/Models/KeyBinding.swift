@@ -31,6 +31,8 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case claudeFocusLastMessage = "claude.focusLastMessage"
     case claudeShowLogs     = "claude-vscode.showLogs"
     case claudeCreateWorktree = "claude-vscode.createWorktree"
+    case newBackgroundAgent = "athena.newBackgroundAgent"
+    case showBackgroundAgents = "athena.showBackgroundAgents"
     // Navigation
     case quickOpen          = "workbench.action.quickOpen"
     case commandPalette     = "workbench.action.showCommands"
@@ -159,6 +161,8 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .claudeFocusLastMessage: return "Claude: Focus Last Message"
         case .claudeShowLogs:    return "Claude: Show Logs"
         case .claudeCreateWorktree: return "Claude: Create Worktree"
+        case .newBackgroundAgent: return "Claude: New Background Agent…"
+        case .showBackgroundAgents: return "Claude: Show Background Agents"
         case .toggleBreakpoint:      return "Toggle Breakpoint"
         case .removeAllBreakpoints:  return "Remove All Breakpoints"
         case .startOrContinueDebug:  return "Start Debugging / Continue"
@@ -272,6 +276,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
              .showExplorer, .showSourceControl, .showSearch, .searchByMeaning, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
              .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage, .claudeShowLogs, .claudeCreateWorktree,
+             .newBackgroundAgent, .showBackgroundAgents,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
             return "View"
         case .quickOpen, .commandPalette, .nextTab, .previousTab, .goToLine, .goToSymbol,
@@ -457,6 +462,8 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         // Command palette only, as the extension's "Claude Code: Show Logs".
         KeyBinding(action: .claudeShowLogs, combo: nil),
         KeyBinding(action: .claudeCreateWorktree, combo: nil),
+        KeyBinding(action: .newBackgroundAgent, combo: nil),
+        KeyBinding(action: .showBackgroundAgents, combo: nil),
         // Navigation
         KeyBinding(action: .quickOpen,         combo: KeyCombo(key: "p",   command: true)),
         KeyBinding(action: .commandPalette,    combo: KeyCombo(key: "p",   command: true, shift: true)),

@@ -19,7 +19,7 @@ given) · ❓ waiting on a decision.
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 2.1 | Background agents: a task runs headless in its own worktree, shows progress, ends in a branch and an optional PR | ⬜ | local, `claude -p` + `gh` |
+| 2.1 | Background agents: a task runs headless in its own worktree, shows progress, ends in a branch and an optional PR | ✅ | View ▸ New Background Agent… / the 👥 button in Claude's tab bar: a worktree + branch per task and a Claude tab that works there without taking focus (permission mode chosen per agent). Agents list: status (working / needs you / ready / stopped, badge on the button), changed files with diffs against the start, Commit (Claude writes the message), Merge into your branch (a conflict is aborted), Push & PR (`gh pr create`), Discard. Records in `.git/athena-agents`, so agents survive a restart and continue their session. Not live-tested: `gh pr create` (it would open a real PR) |
 | 2.2 | Remote Control and teleport | ❓ | publishes sessions to claude.ai; needs the user's OK for a live check |
 
 ## 3. Refactoring and inspections (WebStorm)

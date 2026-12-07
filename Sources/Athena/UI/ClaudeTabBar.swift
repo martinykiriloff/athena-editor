@@ -30,7 +30,8 @@ struct ClaudeTabBar: View {
                     withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
                 }
             }
-            // Outside the scroll view, so it stays put however many tabs.
+            // Outside the scroll view, so they stay put however many tabs.
+            BackgroundAgentsButton()
             Button {
                 appState.openClaudeConversationTab()
                 appState.claudeFocusRequest += 1
@@ -105,5 +106,50 @@ struct ClaudeTabBar: View {
         if conversation.claudeIsStreaming { return "Running" }
         if conversation.hasUnseenCompletion { return "Unread" }
         return "Idle"
+    }
+}
+
+// MARK: - Agents button
+
+/// Opens the background agents list; the badge counts agents waiting on
+/// you or ready to review.
+private struct BackgroundAgentsButton: View {
+    @Environment(AppState.self) private var appState
+
+    private var attention: Int {
+        appState.backgroundAgents.filter {
+            let status = appState.backgroundAgentStatus($0)
+            return status == .needsInput || status == .ready
+        }.count
+    }
+
+    var body: some View {
+        Button {
+            appState.showBackgroundAgents()
+        } label: {
+            Image(systemName: "person.2.wave.2")
+                .font(.system(size: appState.sf(10), weight: .semibold))
+                .frame(width: appState.sf(22), height: appState.sf(20))
+                .overlay(alignment: .topTrailing) {
+                    if attention > 0 {
+                        Text("\(attention)")
+                            .font(.system(size: appState.sf(8), weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, appState.sf(3))
+                            .background(Capsule().fill(Color.orange))
+                            .offset(x: appState.sf(2), y: appState.sf(-1))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Background agents: tasks Claude works on in their own worktrees")
+        .accessibilityLabel("Background agents")
+        .accessibilityValue(attention > 0 ? "\(attention) need attention" : "")
+        .contextMenu {
+            Button("New Background Agent…") { appState.showBackgroundAgentDialog() }
+            Button("Show Background Agents") { appState.showBackgroundAgents() }
+        }
     }
 }

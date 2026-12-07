@@ -38,6 +38,18 @@ actor GitHubService {
         return GitHubParsing.parseChecks(json)
     }
 
+    // MARK: - Create
+
+    /// Opens a pull request for `branch` (already pushed) and returns its URL.
+    func createPullRequest(gh: String, at url: URL, branch: String, title: String, body: String) async throws -> URL {
+        let output = try await run(gh, ["pr", "create", "--head", branch, "--title", title, "--body", body], at: url)
+        let line = output.split(whereSeparator: \.isNewline).map(String.init).last { $0.hasPrefix("https://") }
+        guard let line, let link = URL(string: line.trimmingCharacters(in: .whitespaces)) else {
+            throw GitHubError.failed("gh pr create didn't print the pull request's address: \(output)")
+        }
+        return link
+    }
+
     // MARK: - Private helper
 
     private func run(_ executable: String, _ args: [String], at url: URL, allowedExitCodes: Set<Int32> = [0]) async throws -> String {

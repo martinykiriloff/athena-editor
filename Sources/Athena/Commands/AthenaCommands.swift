@@ -247,6 +247,16 @@ struct AthenaCommands: Commands {
 
             Divider()
 
+            Button("Background Agents") {
+                performAction(.showBackgroundAgents)
+            }
+
+            Button("New Background Agent…") {
+                performAction(.newBackgroundAgent)
+            }
+
+            Divider()
+
             // ⌘\ is owned by the keybinding monitor (so it isn't shadowed by
             // the menu); clicks route through the same action.
             Button("Split Editor Right") {

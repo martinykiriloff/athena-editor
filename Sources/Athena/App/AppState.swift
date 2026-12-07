@@ -427,6 +427,21 @@ final class AppState {
     var claudeWorktreeCreating: Bool = false
     var claudeWorktreeError: String?
     @ObservationIgnored let claudeWorktreeService = ClaudeWorktreeService()
+    /// Background agents (AppState+BackgroundAgents.swift).
+    @ObservationIgnored let backgroundAgentService = BackgroundAgentService()
+    var backgroundAgents: [BackgroundAgentRecord] = []
+    /// Agent name → the Claude tab running it.
+    var backgroundAgentConversations: [String: UUID] = [:]
+    var backgroundAgentDialogOpen = false
+    var backgroundAgentsOpen = false
+    var backgroundAgentStarting = false
+    var backgroundAgentError: String?
+    /// Agent name → what it's doing now ("Committing…").
+    var backgroundAgentBusy: [String: String] = [:]
+    /// Agent name → the last action's result or error.
+    var backgroundAgentMessages: [String: String] = [:]
+    /// Agent name → files it changed, as last read.
+    var backgroundAgentChanges: [String: [BackgroundAgentChange]] = [:]
     /// The Claude log sheet ("Claude: Show Logs").
     var claudeLogsOpen: Bool = false
     /// Who the CLI is signed in as (`claude auth status`); nil until asked.
@@ -3983,6 +3998,10 @@ final class AppState {
             claudeLogsOpen = true
         case .claudeCreateWorktree:
             showClaudeWorktreeDialog()
+        case .newBackgroundAgent:
+            showBackgroundAgentDialog()
+        case .showBackgroundAgents:
+            showBackgroundAgents()
         case .quickOpen:
             presentQuickOpen()
         case .commandPalette:
