@@ -243,6 +243,9 @@ struct ClaudePanelSnapshotTests {
 
     @Test func conversationTabs() async throws {
         let state = makeState()
+        // One conversation: the tab bar and its "+" are there already.
+        try await render(ClaudePanel(), state: state, name: "tabs-single", size: CGSize(width: 380, height: 200))
+
         state.claudeTimeline = [.init(id: "u1", kind: .user(text: "Why does checkout fail?", attachments: [], contexts: []))]
         let second = ClaudeConversation()
         second.claudeEventTask = Task {}
@@ -255,6 +258,15 @@ struct ClaudePanelSnapshotTests {
         third.customTitle = "Release"
         state.claudeConversations += [second, third]
         try await render(ClaudePanel(), state: state, name: "tabs", size: CGSize(width: 380, height: 200))
+
+        // More tabs than fit: they scroll, "+" stays at the end.
+        for name in ["Payments", "Search", "Onboarding"] {
+            let more = ClaudeConversation()
+            more.claudeEventTask = Task {}
+            more.customTitle = name
+            state.claudeConversations.append(more)
+        }
+        try await render(ClaudePanel(), state: state, name: "tabs-overflow", size: CGSize(width: 380, height: 200))
     }
 
     @Test func sessionManager() async throws {

@@ -23,7 +23,9 @@ struct ClaudePanel: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if appState.claudeConversations.count > 1 {
+            // Always shown, with "+" for a new session in a new tab — not
+            // only once a second tab exists, so tabs are there to find.
+            if appState.claudeLoginStep == nil {
                 ClaudeTabBar()
             }
             if appState.claudeLoginStep != nil {

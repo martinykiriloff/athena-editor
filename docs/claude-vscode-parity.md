@@ -78,7 +78,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 
 | Feature | Status | Relies on |
 |---|---|---|
-| Several conversations at once (tabs), each with its own CLI and draft | ✅ | one CLI process each |
+| Several conversations at once (tabs), each with its own CLI and draft | ✅ (the panel's tab bar is always shown, with "+" for a new session in a new tab. The extension's "Open in New Tab", Claude as editor-area tabs, isn't built: the panel shows one conversation at a time) | one CLI process each |
 | Session manager: list, search, filter by status, status dots | ✅ | transcripts |
 | Groups: new, new from session, rename, delete, add/remove session, start new session in group | ✅ | — |
 | Rename session tab; generated titles | ✅ | `rename_session`, `generate_session_title` |

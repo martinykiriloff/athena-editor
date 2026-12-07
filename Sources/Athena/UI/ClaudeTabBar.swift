@@ -6,6 +6,7 @@ import SwiftUI
 
 /// One tab per open conversation: its name, what it's doing, and a close
 /// button; right-click to rename or mark unread, as in the extension.
+/// "+" at the end starts a new session in a new tab.
 struct ClaudeTabBar: View {
     @Environment(AppState.self) private var appState
 
@@ -13,14 +14,37 @@ struct ClaudeTabBar: View {
     @State private var newTitle = ""
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: appState.sf(2)) {
-                ForEach(appState.claudeConversations) { conversation in
-                    tab(conversation)
+        HStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: appState.sf(2)) {
+                        ForEach(appState.claudeConversations) { conversation in
+                            tab(conversation).id(conversation.id)
+                        }
+                    }
+                    .padding(.leading, appState.sf(6))
+                    .padding(.vertical, appState.sf(3))
+                }
+                // A new or reopened tab past the edge scrolls into view.
+                .onChange(of: appState.activeClaudeConversationId) { _, id in
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
                 }
             }
-            .padding(.horizontal, appState.sf(6))
-            .padding(.vertical, appState.sf(3))
+            // Outside the scroll view, so it stays put however many tabs.
+            Button {
+                appState.openClaudeConversationTab()
+                appState.claudeFocusRequest += 1
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: appState.sf(10), weight: .semibold))
+                    .frame(width: appState.sf(22), height: appState.sf(20))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("New session in a new tab (⇧⌘Esc)")
+            .accessibilityLabel("New session in a new tab")
+            .padding(.horizontal, appState.sf(4))
         }
         .overlay(alignment: .bottom) { Divider() }
         .alert("Rename Session Tab", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
