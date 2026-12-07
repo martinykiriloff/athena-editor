@@ -45,7 +45,7 @@ given) · ❓ waiting on a decision.
 |---|---|---|---|
 | 5.1 | Vim mode | ⬜ | |
 | 5.2 | Jupyter notebooks: open, edit and run `.ipynb` cells | ⬜ | runs through the user's Jupyter install |
-| 5.3 | Tree-sitter highlighting | ❓ | needs a new package (SwiftTreeSitter + grammars); CLAUDE.md asks to justify dependencies |
+| 5.3 | Tree-sitter highlighting | ⬜ | decided 2026-12-07: add SwiftTreeSitter + grammars; regex highlighter stays as the fallback |
 
 ## 6. Ecosystem and environment
 
@@ -55,7 +55,7 @@ given) · ❓ waiting on a decision.
 | 6.2 | Settings sync between Macs through a synced folder (iCloud Drive or any) | ⬜ | no server needed |
 | 6.3 | Remote development over SSH: files, terminal, search, language servers on the host | ⬜ | |
 | 6.4 | Dev Containers: open a folder inside its container | ⬜ | `devcontainer` CLI / `docker exec` |
-| 6.5 | Live collaboration (Live Share / Code With Me) | ❓ | over the internet needs a relay server; on the same network it can be direct |
-| 6.6 | Extensions | ❓ | ADR 0001 chose built-in Features over extensions; a VS Code extension host is a Node runtime plus the VS Code API |
-| 6.7 | Localization | ❓ | which languages |
+| 6.5 | Live collaboration (Live Share / Code With Me) | ⬜ | decided 2026-12-07: same network only, Mac to Mac, no server — shared editing, cursors, follow mode, shared terminal |
+| 6.6 | Extensions | ⬜ | decided 2026-12-07: keep ADR 0001; import VS Code assets — themes, TextMate grammars, snippets, language servers — from extension packages or Open VSX, without running extension code |
+| 6.7 | Localization | ⬜ | decided 2026-12-07: String Catalog; Bulgarian, German, French, Spanish, Japanese, Chinese (Simplified), Korean |
 | 6.8 | Windows and Linux | ⛔ | Athena is AppKit + SwiftUI, which exist only on macOS; it would be a different app |
