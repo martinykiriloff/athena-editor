@@ -2451,7 +2451,24 @@ enum TestRunScope: Sendable, Equatable {
 // MARK: - Diagnostics tools
 
 enum LintTool: String, Sendable, CaseIterable, Equatable {
-    case eslint, biome, tsc
+    case eslint, biome, tsc, ruff, pyright, cargo
+
+    /// Lints one file at a time on save (the rest check the whole project).
+    var isPerFile: Bool {
+        switch self {
+        case .eslint, .biome, .ruff: return true
+        case .tsc, .pyright, .cargo: return false
+        }
+    }
+
+    /// The file types it checks.
+    var extensions: Set<String> {
+        switch self {
+        case .eslint, .biome, .tsc: return ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"]
+        case .ruff, .pyright:       return ["py", "pyi"]
+        case .cargo:                return ["rs"]
+        }
+    }
 }
 
 struct AuditVulnerability: Sendable, Equatable {

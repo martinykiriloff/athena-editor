@@ -27,7 +27,7 @@ given) · ❓ waiting on a decision.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 3.1 | "Refactor This" menu (⌃T): extract variable / constant / function / method, move, inline, change signature, from the language server's `refactor.*` actions | ✅ | already in Athena: ⌃T with Extract / Inline / Move / Rewrite groups from the language server |
-| 3.2 | Project-wide inspections: run the type checker and linter over the whole project into Problems | 🟡 | already: the project's `tsc` over the whole project, ESLint/Biome per file (`LintService`). To do: ESLint over the whole project, ruff/pyright, `go vet`, `cargo check` |
+| 3.2 | Project-wide inspections: run the type checker and linter over the whole project into Problems | 🟡 | Run Diagnostics now runs every linter the project has over the whole project: ESLint and Biome on `.`, tsc, ruff, pyright and `cargo check` (Python/Rust tools found in the project's virtualenv or installed; parsers checked against real ruff 0.17, pyright 1.1.414 and cargo output). On save: ruff per file (on by default), pyright and cargo check optional in Settings. **Left: `go vet`** — the Go toolchain isn't installed here and downloading it for a check was blocked, so its output format couldn't be verified; not added rather than guessed. |
 
 ## 4. Languages, debugging, tests
 

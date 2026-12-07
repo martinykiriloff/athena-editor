@@ -367,7 +367,7 @@ struct SettingsView: View {
             }
         }
 
-        // ── Diagnostics (workspace-local ESLint / Biome / tsc) ────
+        // ── Diagnostics (ESLint / Biome / tsc / ruff / pyright / cargo) ────
         let lint = Bindable(appState.diagnosticsCenter)
         SettingsSection(SettingsIndex.diagnostics) {
             SettingRow("ESLint on Save") {
@@ -388,14 +388,32 @@ struct SettingsView: View {
                         appState.persistSetting(v, for: "lintTscOnSave")
                     }
             }
+            SettingRow("ruff on Save (Python)") {
+                Toggle("ruff on Save (Python)", isOn: lint.ruffOnSave)
+                    .onChange(of: appState.diagnosticsCenter.ruffOnSave) { _, v in
+                        appState.persistSetting(v, for: "lintRuffOnSave")
+                    }
+            }
+            SettingRow("pyright on Save (Python, whole project)") {
+                Toggle("pyright on Save (Python, whole project)", isOn: lint.pyrightOnSave)
+                    .onChange(of: appState.diagnosticsCenter.pyrightOnSave) { _, v in
+                        appState.persistSetting(v, for: "lintPyrightOnSave")
+                    }
+            }
+            SettingRow("cargo check on Save (Rust)") {
+                Toggle("cargo check on Save (Rust)", isOn: lint.cargoOnSave)
+                    .onChange(of: appState.diagnosticsCenter.cargoOnSave) { _, v in
+                        appState.persistSetting(v, for: "lintCargoOnSave")
+                    }
+            }
             SettingRow("Report Unused Imports (tsc)") {
                 Toggle("Report Unused Imports (tsc)", isOn: lint.tscReportUnused)
                     .onChange(of: appState.diagnosticsCenter.tscReportUnused) { _, v in
                         appState.persistSetting(v, for: "lintTscUnused")
                     }
             }
-            SettingRow("Fix on Save (ESLint --fix, Biome --write)") {
-                Toggle("Fix on Save (ESLint --fix, Biome --write)", isOn: lint.fixOnSave)
+            SettingRow("Fix on Save (ESLint --fix, Biome --write, ruff --fix)") {
+                Toggle("Fix on Save (ESLint --fix, Biome --write, ruff --fix)", isOn: lint.fixOnSave)
                     .onChange(of: appState.diagnosticsCenter.fixOnSave) { _, v in
                         appState.persistSetting(v, for: "lintFixOnSave")
                     }

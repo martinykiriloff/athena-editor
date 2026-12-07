@@ -2301,9 +2301,11 @@ struct QuickOpenIndexCacheTests {
         #expect(state.quickOpenIndexVersion == 1)
         #expect(state.quickOpenIndex.map(\.relativePath) == ["README.md", "src/app.ts"])
 
-        // Clearing the tree (closeWorkspace) empties the cache too.
+        // Clearing the tree (closeWorkspace) empties the cache too. Its own
+        // deadline: under a loaded test run the first wait can use most of 5 s.
         state.fileTree = []
-        while state.quickOpenIndexVersion == 1 && clock.now < deadline {
+        let clearDeadline = clock.now.advanced(by: .seconds(5))
+        while state.quickOpenIndexVersion == 1 && clock.now < clearDeadline {
             try await clock.sleep(until: clock.now.advanced(by: .milliseconds(10)))
         }
         #expect(state.quickOpenIndex.isEmpty)

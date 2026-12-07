@@ -17,33 +17,84 @@ actor LintService {
 
     // MARK: - Availability
 
-    /// The project-local binary, as `PrettierService` resolves Prettier —
-    /// never a global install. tsc additionally needs a tsconfig.json.
-    nonisolated func binary(for tool: LintTool, root: URL) -> URL? {
-        let url = root.appendingPathComponent("node_modules/.bin/\(tool.rawValue)")
-        guard FileManager.default.isExecutableFile(atPath: url.path) else { return nil }
-        if tool == .tsc,
-           !FileManager.default.fileExists(atPath: root.appendingPathComponent("tsconfig.json").path) { return nil }
-        return url
+    /// Where installed command-line tools live, after the project's own.
+    static let toolFolders: [String] = {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.cargo/bin"]
+    }()
+
+    /// The binary for `tool` in this project, or nil when it isn't there or
+    /// the project isn't one it checks. The JavaScript tools are only the
+    /// project-local ones, as `PrettierService` resolves Prettier — never a
+    /// global install; tsc also needs a tsconfig.json. ruff and pyright come
+    /// from the project's virtualenv first, then an installed one, in a
+    /// Python project; cargo needs a Cargo.toml.
+    nonisolated func binary(for tool: LintTool, root: URL, toolFolders: [String] = LintService.toolFolders) -> URL? {
+        let fm = FileManager.default
+        func has(_ name: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(name).path) }
+        func first(_ paths: [String]) -> URL? {
+            paths.lazy.map { URL(fileURLWithPath: $0) }.first { fm.isExecutableFile(atPath: $0.path) }
+        }
+        let local = root.appendingPathComponent("node_modules/.bin/\(tool.rawValue)").path
+        let venvs = [".venv/bin", "venv/bin", "env/bin"].map { root.appendingPathComponent($0).path }
+        switch tool {
+        case .eslint, .biome:
+            return first([local])
+        case .tsc:
+            return has("tsconfig.json") ? first([local]) : nil
+        case .ruff:
+            guard Self.isPythonProject(root) else { return nil }
+            return first(venvs.map { "\($0)/ruff" } + toolFolders.map { "\($0)/ruff" })
+        case .pyright:
+            guard Self.isPythonProject(root) else { return nil }
+            return first([local] + venvs.map { "\($0)/pyright" } + toolFolders.map { "\($0)/pyright" })
+        case .cargo:
+            guard has("Cargo.toml") else { return nil }
+            return first(toolFolders.map { "\($0)/cargo" })
+        }
+    }
+
+    /// A folder with Python project files at its top.
+    nonisolated static func isPythonProject(_ root: URL) -> Bool {
+        ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "ruff.toml", ".ruff.toml", "pyrightconfig.json", "Pipfile"]
+            .contains { FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
     }
 
     // MARK: - Linting
 
-    /// Diagnostics for `file` (ESLint, Biome) or the whole project (tsc,
-    /// where `file` is ignored). `nil` when the tool isn't installed.
+    /// Diagnostics for `file`, or for the whole project when `file` is nil
+    /// (tsc, pyright and cargo always check the whole project). `nil` when
+    /// the tool isn't installed or the project isn't one it checks.
     func lint(tool: LintTool, file: URL?, root: URL, reportUnused: Bool = false) async throws -> [Diagnostic]? {
         guard let exe = binary(for: tool, root: root) else { return nil }
+        let target = file?.path ?? "."
         switch tool {
         case .eslint:
-            guard let file else { return nil }
-            let r = try await ProcessCapture.run(executable: exe, arguments: ["-f", "json", file.path], cwd: root)
+            let r = try await ProcessCapture.run(executable: exe, arguments: ["-f", "json", target], cwd: root)
             guard r.status <= 1 else { throw LintError.failed("eslint: " + firstLine(r.stderr)) }
             return LintOutputParser.parseESLintJSON(Data(r.stdout.utf8))
         case .biome:
-            guard let file else { return nil }
             let r = try await ProcessCapture.run(executable: exe,
-                                                 arguments: ["check", "--reporter=github", file.path], cwd: root)
+                                                 arguments: ["check", "--reporter=github", target], cwd: root)
             return LintOutputParser.parseBiomeGitHub(r.stdout, directory: root)
+        case .ruff:
+            let r = try await ProcessCapture.run(executable: exe, arguments: ["check", "--output-format", "json", target], cwd: root)
+            guard r.status <= 1 else { throw LintError.failed("ruff: " + firstLine(r.stderr.isEmpty ? r.stdout : r.stderr)) }
+            return LintOutputParser.parseRuffJSON(Data(r.stdout.utf8))
+        case .pyright:
+            let r = try await ProcessCapture.run(executable: exe, arguments: ["--outputjson"], cwd: root)
+            guard let found = LintOutputParser.parsePyrightJSON(r.stdout) else {
+                throw LintError.failed("pyright: " + firstLine(r.stderr.isEmpty ? r.stdout : r.stderr))
+            }
+            return found
+        case .cargo:
+            let r = try await ProcessCapture.run(executable: exe, arguments: ["check", "--message-format=json", "--quiet"], cwd: root)
+            let found = LintOutputParser.parseCargoJSON(r.stdout, root: root)
+            // 101 is cargo's "the build failed" — the errors are in the JSON.
+            guard r.status == 0 || r.status == 101 else {
+                throw LintError.failed("cargo: " + firstLine(r.stderr.isEmpty ? r.stdout : r.stderr))
+            }
+            return found
         case .tsc:
             var args = ["--noEmit", "--pretty", "false"]
             if reportUnused { args.append("--noUnusedLocals") }
@@ -60,7 +111,8 @@ actor LintService {
         switch tool {
         case .eslint: args = ["--fix", file.path]
         case .biome: args = ["check", "--write", file.path]
-        case .tsc: return false
+        case .ruff: args = ["check", "--fix", file.path]
+        case .tsc, .pyright, .cargo: return false
         }
         return (try? await ProcessCapture.run(executable: exe, arguments: args, cwd: root)) != nil
     }
@@ -138,6 +190,77 @@ enum LintOutputParser {
     }
 
     /// `tsc --pretty false`: `src/a.ts(12,5): error TS2322: message`.
+    /// `ruff check --output-format json`: an array of findings with 1-based
+    /// rows and columns.
+    static func parseRuffJSON(_ data: Data) -> [Diagnostic] {
+        guard let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return items.compactMap { item in
+            guard let file = item["filename"] as? String,
+                  let location = item["location"] as? [String: Any],
+                  let row = location["row"] as? Int, let column = location["column"] as? Int,
+                  let message = item["message"] as? String else { return nil }
+            let code = (item["code"] as? String).map { "\($0) " } ?? ""
+            let severity: DiagnosticSeverity = (item["severity"] as? String) == "warning" ? .warning : .error
+            return Diagnostic(fileURL: URL(fileURLWithPath: file), line: row, column: column,
+                              message: code + message, severity: severity, source: "ruff")
+        }
+    }
+
+    /// `pyright --outputjson`: 0-based positions. The pip wrapper can print
+    /// a line before the JSON, so parsing starts at the first `{` line.
+    /// Nil when there's no JSON report.
+    static func parsePyrightJSON(_ output: String) -> [Diagnostic]? {
+        guard let start = output.range(of: "\n{") .map({ output.index(after: $0.lowerBound) })
+                ?? (output.hasPrefix("{") ? output.startIndex : nil),
+              let report = try? JSONSerialization.jsonObject(with: Data(output[start...].utf8)) as? [String: Any],
+              let items = report["generalDiagnostics"] as? [[String: Any]] else { return nil }
+        return items.compactMap { item in
+            guard let file = item["file"] as? String, let message = item["message"] as? String,
+                  let range = item["range"] as? [String: Any], let begin = range["start"] as? [String: Any],
+                  let line = begin["line"] as? Int, let character = begin["character"] as? Int else { return nil }
+            let severity: DiagnosticSeverity
+            switch item["severity"] as? String {
+            case "warning": severity = .warning
+            case "information": severity = .information
+            default: severity = .error
+            }
+            let rule = (item["rule"] as? String).map { " (\($0))" } ?? ""
+            let firstLine = message.split(separator: "\n").first.map(String.init) ?? message
+            return Diagnostic(fileURL: URL(fileURLWithPath: file), line: line + 1, column: character + 1,
+                              message: firstLine + rule, severity: severity, source: "pyright")
+        }
+    }
+
+    /// `cargo check --message-format=json`: one JSON object per line; the
+    /// compiler messages' primary spans. Span paths are relative to the
+    /// cargo workspace root, which for a member crate isn't the crate's
+    /// folder: tried against `root`, then the crate's manifest folder.
+    static func parseCargoJSON(_ output: String, root: URL) -> [Diagnostic] {
+        var found: [Diagnostic] = []
+        for line in output.split(separator: "\n") where line.hasPrefix("{") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  object["reason"] as? String == "compiler-message",
+                  let message = object["message"] as? [String: Any],
+                  let level = message["level"] as? String, ["error", "warning"].contains(level),
+                  let text = message["message"] as? String,
+                  let spans = message["spans"] as? [[String: Any]],
+                  let span = spans.first(where: { $0["is_primary"] as? Bool == true }),
+                  let fileName = span["file_name"] as? String,
+                  let lineNumber = span["line_start"] as? Int,
+                  let column = span["column_start"] as? Int else { continue }
+            var url = fileName.hasPrefix("/") ? URL(fileURLWithPath: fileName) : root.appendingPathComponent(fileName)
+            if !FileManager.default.fileExists(atPath: url.path),
+               let manifest = object["manifest_path"] as? String {
+                url = URL(fileURLWithPath: manifest).deletingLastPathComponent().appendingPathComponent(fileName)
+            }
+            let code = (message["code"] as? [String: Any])?["code"] as? String
+            found.append(Diagnostic(fileURL: url.standardizedFileURL, line: lineNumber, column: column,
+                                    message: (code.map { "\($0): " } ?? "") + text,
+                                    severity: level == "warning" ? .warning : .error, source: "cargo"))
+        }
+        return found
+    }
+
     static func parseTSC(_ output: String, directory: URL) -> [Diagnostic] {
         guard let re = try? NSRegularExpression(
             pattern: #"^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$"#,

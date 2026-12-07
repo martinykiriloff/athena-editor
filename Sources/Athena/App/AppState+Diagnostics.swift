@@ -1,5 +1,5 @@
 // AppState+Diagnostics.swift
-// Athena — external diagnostic feeds (ESLint, Biome, tsc, task problem matchers), run-on-save, npm audit.
+// Athena — external diagnostic feeds (ESLint, Biome, tsc, ruff, pyright, cargo, task problem matchers), run-on-save, npm audit.
 // Swift 6, strict concurrency.
 
 import Foundation
@@ -18,6 +18,9 @@ final class DiagnosticsCenter {
     var tscOnSave = false
     var fixOnSave = false
     var tscReportUnused = false
+    var ruffOnSave = true
+    var pyrightOnSave = false
+    var cargoOnSave = false
     var isRunning = false
     @ObservationIgnored let service = LintService()
     @ObservationIgnored var debounce: Task<Void, Never>?
@@ -64,6 +67,9 @@ extension AppState {
         c.tscOnSave = await settingsService.value(for: "lintTscOnSave", default: false)
         c.fixOnSave = await settingsService.value(for: "lintFixOnSave", default: false)
         c.tscReportUnused = await settingsService.value(for: "lintTscUnused", default: false)
+        c.ruffOnSave = await settingsService.value(for: "lintRuffOnSave", default: true)
+        c.pyrightOnSave = await settingsService.value(for: "lintPyrightOnSave", default: false)
+        c.cargoOnSave = await settingsService.value(for: "lintCargoOnSave", default: false)
     }
 
     // MARK: - Task problems
@@ -80,13 +86,23 @@ extension AppState {
 
     // MARK: - Run on save
 
+    /// The tools run when `url` is saved: per-file ones on that file, and
+    /// the project-wide ones (tsc, pyright, cargo) for their file types.
+    func toolsOnSave(for url: URL) -> [LintTool] {
+        let c = diagnosticsCenter
+        let ext = url.pathExtension.lowercased()
+        let enabled: [LintTool: Bool] = [
+            .eslint: c.eslintOnSave, .biome: c.biomeOnSave, .tsc: c.tscOnSave,
+            .ruff: c.ruffOnSave, .pyright: c.pyrightOnSave, .cargo: c.cargoOnSave,
+        ]
+        return LintTool.allCases.filter { enabled[$0] == true && $0.extensions.contains(ext) }
+    }
+
     /// Called after a save. Debounced (the burst of auto-saves while typing
     /// would otherwise spawn a linter per keystroke pause).
     func scheduleDiagnostics(forSaved url: URL) {
-        guard Self.lintableExtensions.contains(url.pathExtension.lowercased()),
-              let root = workspace?.rootURL else { return }
+        guard let root = workspace?.rootURL, !toolsOnSave(for: url).isEmpty else { return }
         let c = diagnosticsCenter
-        guard c.eslintOnSave || c.biomeOnSave || c.tscOnSave else { return }
         c.pending.insert(url)
         c.debounce?.cancel()
         c.debounce = Task { [weak self] in
@@ -95,33 +111,44 @@ extension AppState {
             guard !Task.isCancelled, let self else { return }
             let files = Array(c.pending)
             c.pending = []
-            await self.runLinters(files: files, root: root, tsc: c.tscOnSave)
+            await self.runLintersOnSave(files: files, root: root)
         }
     }
 
-    /// "Run Diagnostics": tsc for the project plus ESLint/Biome on the open files.
+    /// "Run Diagnostics": every linter the project has, over the whole
+    /// project — ESLint, Biome, tsc, ruff, pyright, cargo check.
     func runWorkspaceDiagnostics() async {
         guard let root = workspace?.rootURL else { statusMessage = "Open a folder first."; return }
-        let open = (tabs(in: .primary) + tabs(in: .secondary)).compactMap(\.fileURL)
-            .filter { Self.lintableExtensions.contains($0.pathExtension.lowercased()) }
-        statusMessage = "Running diagnostics…"
-        await runLinters(files: open, root: root, tsc: true, force: true)
-        statusMessage = "Diagnostics finished"
+        let c = diagnosticsCenter
+        let tools = LintTool.allCases.filter { c.service.binary(for: $0, root: root) != nil }
+        guard !tools.isEmpty else {
+            statusMessage = "No linters found in this project (ESLint, Biome, tsc, ruff, pyright, cargo)."
+            return
+        }
+        statusMessage = "Running diagnostics: " + tools.map(\.rawValue).joined(separator: ", ") + "…"
+        c.isRunning = true
+        defer { c.isRunning = false }
+        var counts: [String] = []
+        for tool in tools {
+            if let found = await runProjectLinter(tool, root: root) { counts.append("\(tool.rawValue) \(found)") }
+        }
+        statusMessage = "Diagnostics finished: " + counts.joined(separator: ", ")
     }
 
-    private func runLinters(files: [URL], root: URL, tsc: Bool, force: Bool = false) async {
+    private func runLintersOnSave(files: [URL], root: URL) async {
         let c = diagnosticsCenter
         let service = c.service
         c.isRunning = true
         defer { c.isRunning = false }
 
-        var tools: [LintTool] = []
-        if c.eslintOnSave || force { tools.append(.eslint) }
-        if c.biomeOnSave || force { tools.append(.biome) }
-
+        var projectTools: [LintTool] = []
         for file in files {
-            for tool in tools {
-                if c.fixOnSave && !force {
+            for tool in toolsOnSave(for: file) {
+                guard tool.isPerFile else {
+                    if !projectTools.contains(tool) { projectTools.append(tool) }
+                    continue
+                }
+                if c.fixOnSave {
                     // The tab reloads from disk through the file watcher when it is clean.
                     _ = await service.fix(tool: tool, file: file, root: root)
                 }
@@ -136,18 +163,26 @@ extension AppState {
                 }
             }
         }
+        for tool in projectTools {
+            _ = await runProjectLinter(tool, root: root)
+        }
+    }
 
-        if tsc {
-            do {
-                if let found = try await service.lint(tool: .tsc, file: nil, root: root,
-                                                      reportUnused: c.tscReportUnused) {
-                    var byFile: [URL: [Diagnostic]] = [:]
-                    for d in found { byFile[d.fileURL, default: []].append(d) }
-                    c.feeds["tsc"] = byFile
-                }
-            } catch {
-                scriptOutput += "[tsc] \(error.localizedDescription)\n"
-            }
+    /// Runs `tool` over the whole project and replaces its feed. Returns
+    /// how many problems it found, or nil when it didn't run.
+    @discardableResult
+    private func runProjectLinter(_ tool: LintTool, root: URL) async -> Int? {
+        let c = diagnosticsCenter
+        do {
+            guard let found = try await c.service.lint(tool: tool, file: nil, root: root,
+                                                       reportUnused: c.tscReportUnused) else { return nil }
+            var byFile: [URL: [Diagnostic]] = [:]
+            for d in found { byFile[d.fileURL.standardizedFileURL, default: []].append(d) }
+            c.feeds[tool.rawValue] = byFile
+            return found.count
+        } catch {
+            scriptOutput += "[\(tool.rawValue)] \(error.localizedDescription)\n"
+            return nil
         }
     }
 
