@@ -315,6 +315,10 @@ struct AthenaCommands: Commands {
                 performAction(.searchEverywhere)
             }
 
+            Button("Search Codebase by Meaning…") {
+                performAction(.searchByMeaning)
+            }
+
             Button("Go to Route…") {
                 performAction(.showRoutes)
             }

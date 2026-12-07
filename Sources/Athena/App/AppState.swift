@@ -20,6 +20,8 @@ final class AppState {
     var localHistory = LocalHistoryState()
     let claudeSessionStore: ClaudeSessionStore
     let searchService: SearchService
+    /// The local index behind search by meaning and @codebase.
+    let codebaseIndexService = CodebaseIndexService(lister: CodebaseIndexService.gitLister)
     let settingsService: SettingsService
     let keychainService: KeychainService
     let lspManager: LSPManager
@@ -137,6 +139,18 @@ final class AppState {
     var inlineEditFocusRequest = 0
     /// The editor's synchronous answer while an accepted edit is applied.
     @ObservationIgnored var inlineEditApplyResult: Bool?
+    /// Search by meaning: its results, and whether it's running.
+    /// The Search panel searches by meaning instead of by text.
+    var searchByMeaning = false
+    /// Bumped to focus the Search panel's field.
+    var searchFocusRequest = 0
+    var codebaseSearchHits: [CodebaseHit] = []
+    var isSearchingCodebase = false
+    /// The query the hits are for.
+    var codebaseSearchQuery = ""
+    @ObservationIgnored var codebaseSearchTask: Task<Void, Never>?
+    /// Claude's search terms per question, for this run of the app.
+    @ObservationIgnored var codebaseExpansions: [String: String] = [:]
     /// Claude is writing the commit message (Source Control ✨).
     var isGeneratingCommitMessage = false
     @ObservationIgnored var commitMessageTask: Task<Void, Never>?
@@ -3926,6 +3940,10 @@ final class AppState {
             activateSidebarPanel(.git)
         case .showSearch:
             activateSidebarPanel(.search)
+        case .searchByMeaning:
+            searchByMeaning = true
+            activateSidebarPanel(.search)
+            searchFocusRequest += 1
         case .showDatabase:
             activateSidebarPanel(.database)
         case .showClaude:

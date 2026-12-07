@@ -19,6 +19,7 @@ struct SearchPanelView: View {
     @State private var showReplace:    Bool   = false
     @State private var replacement:    String = ""
     @State private var isReplacing:    Bool   = false
+    @FocusState private var fieldFocused: Bool
 
     // MARK: - Body
 
@@ -27,7 +28,7 @@ struct SearchPanelView: View {
             searchBar
             replaceRow
             Divider()
-            if showFilters { filterSection }
+            if showFilters && !appState.searchByMeaning { filterSection }
             statusLine
             Divider()
             resultsArea
@@ -35,6 +36,16 @@ struct SearchPanelView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { applyIncludePrefill() }
         .onChange(of: appState.searchIncludePrefill) { _, _ in applyIncludePrefill() }
+        .onChange(of: appState.searchFocusRequest) { _, _ in fieldFocused = true }
+        .onChange(of: appState.searchByMeaning) { _, meaning in
+            if meaning {
+                showReplace = false
+                if !appState.searchQuery.isEmpty { triggerSearch() }
+            } else {
+                appState.clearCodebaseSearch()
+                if !appState.searchQuery.isEmpty { triggerSearch() }
+            }
+        }
     }
 
     /// Consumes the explorer's "Find in Folder…" scope.
@@ -59,22 +70,33 @@ struct SearchPanelView: View {
             }
             .buttonStyle(.plain)
             .help(showReplace ? "Hide Replace" : "Show Replace")
+            .disabled(appState.searchByMeaning)
+            .opacity(appState.searchByMeaning ? 0.4 : 1)
 
             Image(systemName: "magnifyingglass")
                 .font(.system(size: appState.sf(12)))
                 .foregroundStyle(.secondary)
 
             @Bindable var state = appState
-            TextField("Search", text: $state.searchQuery)
+            TextField(appState.searchByMeaning ? "Describe the code — Return to search" : "Search",
+                      text: $state.searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: appState.sf(13)))
+                .focused($fieldFocused)
                 .onSubmit { triggerSearch() }
-                .onChange(of: appState.searchQuery) { _, _ in scheduleDebounce() }
+                .onChange(of: appState.searchQuery) { _, _ in
+                    // By meaning, each search asks Claude: only on Return.
+                    if !appState.searchByMeaning { scheduleDebounce() }
+                }
 
-            toggleButton(symbol: ".*", help: "Use Regular Expression", isOn: $useRegex)
-            toggleButton(symbol: "Aa", help: "Match Case",             isOn: $caseSensitive)
+            meaningToggle
+            if !appState.searchByMeaning {
+                toggleButton(symbol: ".*", help: "Use Regular Expression", isOn: $useRegex)
+                toggleButton(symbol: "Aa", help: "Match Case",             isOn: $caseSensitive)
+            }
 
             // Filter toggle
+            if !appState.searchByMeaning {
             Button {
                 withAnimation(AccessibilityPrefs.animation(.easeInOut(duration: 0.15))) { showFilters.toggle() }
             } label: {
@@ -86,11 +108,13 @@ struct SearchPanelView: View {
             }
             .buttonStyle(.plain)
             .help("Toggle filters")
+            }
 
             if !appState.searchQuery.isEmpty {
                 Button {
                     appState.searchQuery  = ""
                     appState.searchResults = []
+                    appState.clearCodebaseSearch()
                     debounceTask?.cancel()
                     Task { await appState.searchService.cancel() }
                 } label: {
@@ -213,6 +237,28 @@ struct SearchPanelView: View {
         .padding(.vertical, appState.sf(5))
     }
 
+    // MARK: - Search by Meaning
+
+    private var meaningToggle: some View {
+        @Bindable var state = appState
+        return Button {
+            state.searchByMeaning.toggle()
+        } label: {
+            Image(systemName: "sparkles")
+                .font(.system(size: appState.sf(11), weight: .medium))
+                .foregroundStyle(appState.searchByMeaning ? Color.accentColor : Color.secondary)
+                .frame(width: appState.sf(24), height: appState.sf(20))
+                .background(
+                    RoundedRectangle(cornerRadius: appState.sf(4))
+                        .fill(appState.searchByMeaning ? Color.accentColor.opacity(0.15) : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .help("Search by Meaning: describe what the code does. Claude turns your words into code terms (only the question is sent) and Athena's local index ranks the workspace.")
+        .accessibilityLabel("Search by Meaning")
+        .accessibilityValue(appState.searchByMeaning ? "On" : "Off")
+    }
+
     // MARK: - Toggle Button Helper
 
     private func toggleButton(
@@ -244,7 +290,21 @@ struct SearchPanelView: View {
     @ViewBuilder
     private var statusLine: some View {
         HStack {
-            if isSearching {
+            if appState.searchByMeaning {
+                if appState.isSearchingCodebase {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .frame(width: appState.sf(14), height: appState.sf(14))
+                    Text("Searching by meaning…")
+                        .font(.system(size: appState.sf(11)))
+                        .foregroundStyle(.secondary)
+                } else if !appState.codebaseSearchQuery.isEmpty {
+                    let count = appState.codebaseSearchHits.count
+                    Text(count == 0 ? "No matches" : "\(count) best match\(count == 1 ? "" : "es") by meaning")
+                        .font(.system(size: appState.sf(11)))
+                        .foregroundStyle(.secondary)
+                }
+            } else if isSearching {
                 ProgressView()
                     .scaleEffect(0.6)
                     .frame(width: appState.sf(14), height: appState.sf(14))
@@ -273,7 +333,21 @@ struct SearchPanelView: View {
 
     @ViewBuilder
     private var resultsArea: some View {
-        if appState.searchQuery.isEmpty {
+        if appState.searchByMeaning {
+            if appState.codebaseSearchQuery.isEmpty && !appState.isSearchingCodebase {
+                emptyPrompt(
+                    icon: "sparkles",
+                    message: "Describe what you're looking for, like \"where the session token is refreshed\", and press Return"
+                )
+            } else if !appState.isSearchingCodebase && appState.codebaseSearchHits.isEmpty {
+                emptyPrompt(
+                    icon: "doc.text.magnifyingglass",
+                    message: "Nothing matched \"\(appState.codebaseSearchQuery)\""
+                )
+            } else {
+                CodebaseSearchResultsView()
+            }
+        } else if appState.searchQuery.isEmpty {
             emptyPrompt(
                 icon: "magnifyingglass",
                 message: "Type to search across workspace files"
@@ -338,6 +412,11 @@ struct SearchPanelView: View {
     }
 
     private func triggerSearch() {
+        if appState.searchByMeaning {
+            debounceTask?.cancel()
+            appState.runCodebaseSearch(appState.searchQuery)
+            return
+        }
         let query = appState.searchQuery
         guard !query.isEmpty, let ws = appState.workspace else {
             appState.searchResults = []

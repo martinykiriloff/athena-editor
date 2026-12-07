@@ -186,6 +186,53 @@ struct ClaudePanelFlowTests {
         #expect(state.claudeActiveConversation.title == state.claudeActiveConversation.generatedTitle)
     }
 
+    /// @codebase: the matching code from the local index goes before the
+    /// message, and the CLI's echo of that longer text still finds the
+    /// user's row (rewind and fork need its uuid).
+    @Test func codebaseMentionAddsTheMatchingCode() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        try "export function computeLateFeeSurcharge(invoice) {\n  return invoice.daysOverdue * 0.5\n}\n"
+            .write(to: dir.appending(path: "billing.ts"), atomically: true, encoding: .utf8)
+        try "export const palette = ['red', 'green']\n"
+            .write(to: dir.appending(path: "colors.ts"), atomically: true, encoding: .utf8)
+
+        let message = "@codebase Which function computes the late fee for an overdue invoice? Reply with just its name."
+        let note = try #require(await state.codebaseContextNote(forMessage: message))
+        #expect(note.contains("billing.ts (lines 1-3)"))
+
+        state.sendClaudeMessage(message)
+        #expect(state.claudeStatus == "Searching the codebase…")
+        try await waitFor("the reply") { !state.claudeIsStreaming && state.claudeSessionInfo != nil }
+        let reply = try #require(state.claudeReplies.first)
+        #expect(state.claudeReplyText(reply)?.contains("computeLateFeeSurcharge") == true)
+        let userRow = state.claudeTimeline.first { if case .user = $0.kind { return true }; return false }
+        #expect(userRow?.messageUuid != nil, "the echo of the longer payload matched the row")
+    }
+
+    /// Stop while @codebase is still searching: nothing is sent.
+    @Test func stopDuringTheCodebaseLookupSendsNothing() async throws {
+        try #require(binaryAvailable, "claude CLI not installed")
+        let (state, dir) = try makeWorkspace()
+        defer {
+            state.resetClaudeSession()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        state.sendClaudeMessage("@codebase where is the first line of a.txt read? Reply with just OK.")
+        #expect(state.claudeIsStreaming)
+        state.interruptClaude()
+        try await waitFor("the stop") { !state.claudeIsStreaming }
+        #expect(state.claudeStatus == "")
+        let clock = ContinuousClock()
+        try await clock.sleep(until: clock.now.advanced(by: .seconds(4)))
+        #expect(state.claudeReplies.isEmpty, "no turn ran")
+        #expect(!state.claudeIsStreaming)
+    }
+
     /// Status and Account & usage come from the running CLI — no prompt,
     /// so no tokens.
     @Test func statusAndUsageComeFromTheCLI() async throws {

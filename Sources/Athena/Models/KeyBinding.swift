@@ -18,6 +18,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case showExplorer       = "workbench.view.explorer"
     case showSourceControl  = "workbench.view.scm"
     case showSearch         = "workbench.view.search"
+    case searchByMeaning    = "athena.searchCodebaseByMeaning"
     case showDatabase       = "workbench.view.database"
     case showClaude         = "workbench.view.claude"
     case claudeAddContext   = "claude.addSelectionToChat"
@@ -145,6 +146,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .showExplorer:      return "Show Explorer"
         case .showSourceControl: return "Show Source Control"
         case .showSearch:        return "Show Search"
+        case .searchByMeaning:   return "Search Codebase by Meaning"
         case .showDatabase:      return "Show DB Connections"
         case .showClaude:        return "Show Claude"
         case .claudeAddContext:  return "Add Selection to Claude"
@@ -267,7 +269,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .saveFile, .newFile, .closeTab, .reopenClosedTab, .showLocalHistory:
             return "File"
         case .toggleSidebar, .toggleTerminal, .newTerminal,
-             .showExplorer, .showSourceControl, .showSearch, .showDatabase, .showClaude,
+             .showExplorer, .showSourceControl, .showSearch, .searchByMeaning, .showDatabase, .showClaude,
              .claudeAddContext, .claudeInterrupt, .claudeFocusInput, .claudeNewConversation, .claudeInsertMention,
              .claudeCycleMode, .claudeToggleFocusView, .claudeFocusLastMessage, .claudeShowLogs, .claudeCreateWorktree,
              .zoomIn, .zoomOut, .resetZoom, .splitEditorRight, .toggleZenMode:
@@ -436,6 +438,7 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         KeyBinding(action: .showExplorer,      combo: KeyCombo(key: "e",   command: true, shift: true)),
         KeyBinding(action: .showSourceControl, combo: KeyCombo(key: "g",   command: true, shift: true)),
         KeyBinding(action: .showSearch,        combo: KeyCombo(key: "f",   command: true, shift: true)),
+        KeyBinding(action: .searchByMeaning,   combo: nil),
         KeyBinding(action: .showDatabase,      combo: nil),
         KeyBinding(action: .showClaude,        combo: KeyCombo(key: "a",   command: true, shift: true)),
         KeyBinding(action: .claudeAddContext,  combo: KeyCombo(key: "l",   command: true)),

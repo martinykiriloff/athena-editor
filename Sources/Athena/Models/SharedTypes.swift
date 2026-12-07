@@ -2572,3 +2572,17 @@ struct SQLHistoryEntry: Sendable, Codable, Equatable, Identifiable {
     var connectionName: String
     var date: Date
 }
+
+// MARK: - Codebase search
+
+/// A chunk of code the codebase index ranked for a query.
+struct CodebaseHit: Sendable, Equatable, Identifiable {
+    var id: String { "\(fileURL.path):\(startLine)" }
+    let fileURL: URL
+    let relativePath: String
+    /// 1-based, inclusive.
+    let startLine: Int
+    let endLine: Int
+    let score: Double
+    let code: String
+}

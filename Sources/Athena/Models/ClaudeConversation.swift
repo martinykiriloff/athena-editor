@@ -48,6 +48,10 @@ final class ClaudeConversation: Identifiable {
     var claudePendingPermissions: [ClaudePermissionRequest] = []
     /// Turns typed while the agent was busy; flushed when it goes idle.
     var claudeQueuedMessages: [String] = []
+    /// An @codebase lookup runs before the turn is sent; Stop during it
+    /// cancels the send.
+    @ObservationIgnored var codebaseLookupPending = false
+    @ObservationIgnored var codebaseLookupStopped = false
     var claudeModel: ClaudeModelOption = .auto
     var claudePermissionMode: ClaudePermissionMode = .normal
     /// Accumulated spend and token usage for this session.

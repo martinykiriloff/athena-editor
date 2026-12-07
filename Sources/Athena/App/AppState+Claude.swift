@@ -475,21 +475,69 @@ extension AppState {
         if let itemId = claudeTimeline.last?.id {
             claudeAwaitingReplay.append(ClaudeAwaitingReplay(itemId: itemId, payload: payload))
         }
+        let replayItemId = claudeTimeline.last?.id
+
+        // "@codebase": the best-matching code from the local index goes
+        // before the message.
+        let wantsCodebase = fromComposer && CodebaseQuery.mentionsCodebase(trimmed) && workspace != nil
 
         guard !claudeIsStreaming else {
             claudeQueuedMessages.append(payload)
             if wantsBrowser { Task { await connectClaudeChrome(bySetting: false) } }
+            if wantsCodebase {
+                // Added in place once found; a queue flushed before then
+                // sends the message without it.
+                let queued = payload
+                let conversation = claudeTarget
+                Task {
+                    guard let note = await codebaseContextNote(forMessage: trimmed),
+                          let index = conversation.claudeQueuedMessages.firstIndex(of: queued) else { return }
+                    conversation.claudeQueuedMessages[index] = note + "\n\n" + queued
+                    Self.updateAwaitingReplay(in: conversation, itemId: replayItemId, payload: note + "\n\n" + queued)
+                }
+            }
             return
         }
 
         claudeIsStreaming = true
-        claudeStatus = "Thinking…"
+        claudeStatus = wantsCodebase ? "Searching the codebase…" : "Thinking…"
         let service = claudeAgentService
+        let basePayload = payload
+        let conversation = claudeTarget
+        if wantsCodebase {
+            conversation.codebaseLookupPending = true
+            conversation.codebaseLookupStopped = false
+        }
         Task {
+            var payload = basePayload
+            if wantsCodebase {
+                let note = await codebaseContextNote(forMessage: trimmed)
+                conversation.codebaseLookupPending = false
+                if conversation.codebaseLookupStopped {
+                    // Stop was pressed while searching: nothing was sent.
+                    conversation.codebaseLookupStopped = false
+                    conversation.claudeIsStreaming = false
+                    conversation.claudeStatus = ""
+                    return
+                }
+                if let note {
+                    payload = note + "\n\n" + payload
+                    Self.updateAwaitingReplay(in: conversation, itemId: replayItemId, payload: payload)
+                }
+                if conversation.claudeStatus == "Searching the codebase…" { conversation.claudeStatus = "Thinking…" }
+            }
             // Connected before the turn, so its tools are there for it.
             if wantsBrowser { await connectClaudeChrome(bySetting: false) }
             await service.send(text: payload)
         }
+    }
+
+    /// The text the CLI will echo for a timeline item changed (@codebase
+    /// added its code): match the echo against the new text.
+    static func updateAwaitingReplay(in conversation: ClaudeConversation, itemId: String?, payload: String) {
+        guard let itemId,
+              let index = conversation.claudeAwaitingReplay.firstIndex(where: { $0.itemId == itemId }) else { return }
+        conversation.claudeAwaitingReplay[index] = ClaudeAwaitingReplay(itemId: itemId, payload: payload)
     }
 
     /// Commands the panel handles itself rather than the CLI: `/clear` must
@@ -636,6 +684,12 @@ extension AppState {
     /// Interrupts the running turn and drops anything queued behind it.
     func interruptClaude() {
         claudeQueuedMessages = []
+        if claudeTarget.codebaseLookupPending {
+            // The turn hasn't been sent yet: just don't send it.
+            claudeTarget.codebaseLookupStopped = true
+            claudeStatus = "Interrupting…"
+            return
+        }
         let service = claudeAgentService
         Task { await service.interrupt() }
         claudeStatus = "Interrupting…"
