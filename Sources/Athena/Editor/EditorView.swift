@@ -59,6 +59,9 @@ struct EditorView: NSViewRepresentable {
     var isConflictScanTrusted: Bool = true
     /// The URL of the file being edited — used for import path resolution.
     var fileURL: URL? = nil
+    /// The tab this editor shows: an accepted ⌘K edit is applied only by
+    /// the editor of the tab it was made in.
+    var tabId: UUID? = nil
     /// When set, drives LSP inlay hints, code lens, semantic tokens and linked editing.
     var overlayAppState: AppState? = nil
     /// True when this instance's editor GROUP is the one the user last
@@ -118,6 +121,10 @@ struct EditorView: NSViewRepresentable {
     /// (⌥⇧F12, "Find All References") and hands the results off to
     /// `AppState` to populate the References panel.
     var onFindReferences: (Int, Int) async -> Void = { _, _ in }
+    /// ⌘K in this editor: the selection (or caret) to edit with Claude.
+    var onInlineEditRequest: (InlineEditTarget) -> Void = { _ in }
+    /// Whether an accepted ⌘K edit could be applied.
+    var onInlineEditApplied: (Bool) -> Void = { _ in }
     /// Requests `textDocument/rename` for the given 1-based line/column,
     /// renaming the symbol there to `newName` (F2, "Rename Symbol"), and
     /// applies the resulting workspace edit.
@@ -1221,6 +1228,18 @@ extension EditorView {
             case .triggerNextEdit:
                 guard tv.window?.firstResponder === tv else { return }
                 nextEditDriver.trigger()
+            case .inlineEdit:
+                guard tv.window?.firstResponder === tv else { return }
+                let range = tv.selectedRange()
+                parent.onInlineEditRequest(InlineEditTarget(
+                    fileName: parent.fileURL?.lastPathComponent ?? "Untitled",
+                    language: parent.language.displayName,
+                    documentText: tv.string,
+                    location: range.location,
+                    length: range.length))
+            case .applyInlineEdit(let edit):
+                guard let tabId = parent.tabId, edit.tabId == tabId else { return }
+                parent.onInlineEditApplied(InlineEditApplier.apply(edit, in: tv))
             }
         }
 

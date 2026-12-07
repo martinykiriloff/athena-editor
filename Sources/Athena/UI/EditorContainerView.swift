@@ -276,6 +276,9 @@ struct CodeEditorView: View {
             if tab.language == .markdown {
                 markdownToolbar
             }
+            if let edit = appState.inlineEdit, edit.tabId == tab.id {
+                InlineEditBar(session: edit)
+            }
             if tab.language == .markdown, tab.isMarkdownPreview {
                 MarkdownPreviewView(markdown: tab.content)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -351,6 +354,7 @@ struct CodeEditorView: View {
                 diagnostics:      fileDiagnostics,
                 gitLineChanges:   fileGitLineChanges,                isConflictScanTrusted: fileIsConflictScanTrusted,
                 fileURL:          tab.fileURL,
+                tabId:            tab.id,
                 overlayAppState:  appState,
                 isFocusedGroup:   appState.focusedGroup == side,
                 onCursorMove: { line, col in
@@ -414,6 +418,12 @@ struct CodeEditorView: View {
                 onFindReferences: { line, col in
                     guard let fileURL = tab.fileURL else { return }
                     await appState.findReferences(fileURL: fileURL, line: line - 1, character: col - 1)
+                },
+                onInlineEditRequest: { target in
+                    appState.beginInlineEdit(tabId: tab.id, target: target)
+                },
+                onInlineEditApplied: { applied in
+                    appState.inlineEditApplied(applied)
                 },
                 onRenameSymbol: { line, col, newName in
                     guard let fileURL = tab.fileURL else { return }

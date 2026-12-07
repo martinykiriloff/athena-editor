@@ -72,6 +72,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
     case refactorMove        = "editor.action.refactor.move"
     case refactorRewrite     = "editor.action.refactor.rewrite"
     case safeDelete          = "athena.refactor.safeDelete"
+    case inlineEdit          = "inlineChat.start"
     case moveLineUp          = "editor.action.moveLinesUpAction"
     case moveLineDown        = "editor.action.moveLinesDownAction"
     case copyLineUp          = "editor.action.copyLinesUpAction"
@@ -204,6 +205,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
         case .refactorMove:      return "Refactor: Move…"
         case .refactorRewrite:   return "Refactor: Rewrite…"
         case .safeDelete:        return "Safe Delete"
+        case .inlineEdit:        return "Edit with Claude…"
         case .moveLineUp:        return "Move Line Up"
         case .moveLineDown:      return "Move Line Down"
         case .copyLineUp:        return "Copy Line Up"
@@ -293,6 +295,7 @@ enum KeyAction: String, Codable, CaseIterable, Sendable {
              .selectNextOccurrence, .findReferences, .renameSymbol, .quickFix,
              .organizeImports, .showCallHierarchy, .showTypeHierarchy,
              .refactorThis, .refactorExtract, .refactorInline, .refactorMove, .refactorRewrite, .safeDelete,
+             .inlineEdit,
              .moveLineUp, .moveLineDown, .copyLineUp, .copyLineDown, .deleteLine,
              .fold, .unfold, .toggleFold, .foldAll, .unfoldAll, .goToMatchingBracket,
              .foldLevel1, .foldLevel2, .foldLevel3, .foldLevel4, .foldLevel5, .foldLevel6, .foldLevel7,
@@ -507,6 +510,9 @@ struct KeyBinding: Identifiable, Codable, Sendable {
         KeyBinding(action: .refactorMove,       combo: nil),
         KeyBinding(action: .refactorRewrite,    combo: nil),
         KeyBinding(action: .safeDelete,         combo: nil),
+        // ⌘K edits the selection with Claude, as in Cursor (Athena has no
+        // ⌘K chords to collide with).
+        KeyBinding(action: .inlineEdit,         combo: KeyCombo(key: "k",  command: true)),
         // Find All References deliberately deviates from VS Code's plain
         // ⇧F12: on stock Mac keyboard settings ("Use F1, F2, etc. keys as
         // standard function keys" off, the default), F12 alone is the

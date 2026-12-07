@@ -816,6 +816,10 @@ enum EditorCommand: Sendable, Equatable {
     case triggerNextEdit
     /// Give the focused editor keyboard focus (⌘Esc back from Claude).
     case focusEditor
+    /// ⌘K: edit the selection (or insert at the caret) with Claude.
+    case inlineEdit
+    /// An accepted ⌘K edit, for the editor showing that tab.
+    case applyInlineEdit(InlineEditApplication)
 }
 
 // MARK: - Code folding

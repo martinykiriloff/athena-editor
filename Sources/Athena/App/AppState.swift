@@ -130,6 +130,13 @@ final class AppState {
     /// True while a push/pull/fetch runs, so the panel can disable the
     /// buttons and show progress instead of letting a second sync start.
     var isGitSyncing: Bool = false
+    /// The ⌘K edit in progress, if any (one at a time).
+    var inlineEdit: InlineEditSession?
+    @ObservationIgnored var inlineEditTask: Task<Void, Never>?
+    /// Bumped to focus the ⌘K bar's field.
+    var inlineEditFocusRequest = 0
+    /// The editor's synchronous answer while an accepted edit is applied.
+    @ObservationIgnored var inlineEditApplyResult: Bool?
     /// Claude is writing the commit message (Source Control ✨).
     var isGeneratingCommitMessage = false
     @ObservationIgnored var commitMessageTask: Task<Void, Never>?
@@ -3863,6 +3870,9 @@ final class AppState {
         if binding.action == .runRequestOrQuery, !canRunRequestOrQuery { return false }
         // ⌥K mentions the editor's selection; anywhere else it types "˚".
         if binding.action == .claudeInsertMention, !(NSApp.keyWindow?.firstResponder is AthenaTextView) { return false }
+        // ⌘K edits with Claude only from the editor; elsewhere (terminal,
+        // fields) the key stays theirs.
+        if binding.action == .inlineEdit, !(NSApp.keyWindow?.firstResponder is AthenaTextView) { return false }
         // Shift+Tab cycles Claude's mode only from its input; elsewhere it outdents.
         if binding.action == .claudeCycleMode, !claudeComposerHasKeyFocus { return false }
         // ⌃⌥F belongs to Claude only while its panel is open.
@@ -4026,6 +4036,8 @@ final class AppState {
             postEditorCommand(.findReferences)
         case .renameSymbol:
             postEditorCommand(.renameSymbol)
+        case .inlineEdit:
+            postEditorCommand(.inlineEdit)
         case .quickFix:
             postEditorCommand(.quickFix)
         case .refactorThis:    postEditorCommand(.refactor(nil))
@@ -4112,7 +4124,7 @@ final class AppState {
     }
 
     /// Forwards an editor command to the active EditorView's coordinator.
-    private func postEditorCommand(_ command: EditorCommand) {
+    func postEditorCommand(_ command: EditorCommand) {
         NotificationCenter.default.post(name: .athenaEditorCommand, object: command)
     }
 

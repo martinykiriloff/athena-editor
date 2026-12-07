@@ -356,6 +356,11 @@ struct AthenaCommands: Commands {
                 performAction(.refactorThis)
             }
 
+            // ⌘K is owned by the keybinding monitor.
+            Button("Edit with Claude…") {
+                performAction(.inlineEdit)
+            }
+
             Button("Safe Delete") {
                 performAction(.safeDelete)
             }

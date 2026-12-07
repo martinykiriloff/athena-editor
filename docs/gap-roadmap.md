@@ -10,8 +10,8 @@ given) · ❓ waiting on a decision.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 1.1 | AI commit message from the staged diff | ✅ | Source Control ✨ in the message box; `claude -p` on Haiku with no tools, MCP or hooks; follows the last 10 subjects; diff cut at 60k characters |
-| 1.2 | ⌘K inline edit of a selection, with a diff to accept or reject | ⬜ | |
-| 1.3 | Next-edit prediction (suggest the next change, not only at the caret) | ⬜ | builds on inline completions |
+| 1.2 | ⌘K inline edit of a selection, with a diff to accept or reject | ✅ | ⌘K in the editor (Edit ▸ Edit with Claude…): instruction bar above the file, Sonnet edits the selection or writes at the caret, line diff preview, follow-ups refine, Accept applies as one undoable change (only where the original still is) |
+| 1.3 | Next-edit prediction (suggest the next change, not only at the caret) | ✅ | already in Athena (`NextEditDriver`): after a pause the likely next edit is struck through and previewed; Tab jumps, Tab applies |
 | 1.4 | Codebase index and search by meaning (`@codebase` in the Claude panel) | ⬜ | local index; no code leaves the Mac except to Claude |
 | 1.5 | AI explanation of an error / "Fix with Claude" from Problems | ⬜ | |
 
@@ -26,8 +26,8 @@ given) · ❓ waiting on a decision.
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 3.1 | "Refactor This" menu (⌃T): extract variable / constant / function / method, move, inline, change signature, from the language server's `refactor.*` actions | ⬜ | |
-| 3.2 | Project-wide inspections: run the type checker and linter over the whole project into Problems | ⬜ | `tsc --noEmit`, ESLint, pyright/ruff, `go vet`, `cargo check` |
+| 3.1 | "Refactor This" menu (⌃T): extract variable / constant / function / method, move, inline, change signature, from the language server's `refactor.*` actions | ✅ | already in Athena: ⌃T with Extract / Inline / Move / Rewrite groups from the language server |
+| 3.2 | Project-wide inspections: run the type checker and linter over the whole project into Problems | 🟡 | already: the project's `tsc` over the whole project, ESLint/Biome per file (`LintService`). To do: ESLint over the whole project, ruff/pyright, `go vet`, `cargo check` |
 
 ## 4. Languages, debugging, tests
 
