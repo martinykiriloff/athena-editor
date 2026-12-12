@@ -443,24 +443,13 @@ struct ClaudePanel: View {
             .claudeRail(ClaudeTimelineTurns.dot(for: item), railPosition, top: top)
 
         case .permission(let request):
-            Group {
-                if let questions = request.questions {
-                    ClaudeQuestionCard(questions: questions) { answers in
-                        appState.resolveClaudePermission(
-                            request,
-                            decision: answers.map { .allowEdited(input: ClaudeQuestion.answeredInput(request.input, answers: $0)) }
-                                ?? .deny(message: "The user skipped these questions. Continue without the answers.")
-                        )
-                    }
-                } else if let plan = request.plan {
-                    ClaudePlanCard(plan: plan) { decision in
-                        appState.resolveClaudePlan(request, decision: decision)
-                    }
-                }
-                // Other prompts take the composer's place (`permissionCard`);
-                // the tool row above shows what is being asked about.
+            // Prompts take the composer's place (`permissionCard`); the tool
+            // row above shows what is being asked about. A plan stays here to
+            // be read and commented on.
+            if let plan = request.plan {
+                ClaudePlanDocument(request: request, plan: plan)
+                    .padding(.horizontal, -appState.sf(10))
             }
-            .padding(.horizontal, -appState.sf(10))
 
         case .notice(let text, let level):
             ClaudeNoticeRow(text: text, level: level)
@@ -504,10 +493,10 @@ struct ClaudePanel: View {
             if let request = activePermission, !typingHold {
                 permissionCard(request)
             } else {
-                if activePermission != nil {
+                if let request = activePermission {
                     // Typing holds the prompt back, so a keystroke meant for
                     // the composer can't answer it.
-                    Text("Waiting for permission…")
+                    Text(request.questions != nil ? "Waiting for your answer…" : "Waiting for permission…")
                         .font(.system(size: appState.sf(13)))
                         .foregroundStyle(appState.claudeStyle.secondaryForeground)
                         .frame(maxWidth: appState.sf(680), alignment: .leading)
@@ -603,22 +592,35 @@ struct ClaudePanel: View {
         }
     }
 
-    /// The first tool approval waiting — questions and plans keep their own
-    /// cards in the conversation.
+    /// The first prompt waiting: an approval, a plan or Claude's questions.
     private var activePermission: ClaudePermissionRequest? {
-        appState.claudePendingPermissions.first { $0.questions == nil && $0.plan == nil }
+        appState.claudePendingPermissions.first
     }
 
     /// As in the extension, a permission prompt stands where the composer was
     /// until it is answered.
+    @ViewBuilder
     private func permissionCard(_ request: ClaudePermissionRequest) -> some View {
-        ClaudePermissionCard(
-            request: request,
-            onDecision: { decision in appState.answerClaudePermissionCard(request, decision: decision) },
-            // Athena's side-by-side review stands in for VS Code's diff tab;
-            // the title brings it back once closed.
-            onReview: request.previewCall.isMutating ? { appState.openClaudeEditReview(for: request) } : nil
-        )
+        Group {
+            if let questions = request.questions {
+                ClaudeQuestionPrompt(request: request, questions: questions) { answers in
+                    appState.resolveClaudePermission(
+                        request,
+                        decision: answers.map { .allowEdited(input: ClaudeQuestion.answeredInput(request.input, answers: $0)) }
+                            ?? .denied(saying: nil)
+                    )
+                }
+            } else {
+                ClaudePermissionCard(
+                    request: request,
+                    onDecision: { decision in appState.answerClaudePermissionCard(request, decision: decision) },
+                    onPlan: { decision in appState.resolveClaudePlan(request, decision: decision) },
+                    // Athena's side-by-side review stands in for VS Code's
+                    // diff tab; the title brings it back once closed.
+                    onReview: request.previewCall.isMutating ? { appState.openClaudeEditReview(for: request) } : nil
+                )
+            }
+        }
         .id(request.id)
         .frame(maxWidth: appState.sf(680))
         .padding(.horizontal, appState.sf(16))

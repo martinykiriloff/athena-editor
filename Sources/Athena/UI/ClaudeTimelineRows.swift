@@ -617,228 +617,7 @@ struct ClaudeTurnSummaryRow: View {
     }
 }
 
-// MARK: - ClaudeQuestionCard
-
-/// `AskUserQuestion`, answered in place: option buttons per question, an
-/// "Other" field for a free-form answer, then one Submit for all of them.
-struct ClaudeQuestionCard: View {
-    @Environment(AppState.self) private var appState
-
-    let questions: [ClaudeQuestion]
-    /// The answers keyed by question text, or `nil` when the user skips.
-    let onAnswer: ([String: String]?) -> Void
-
-    @State private var selections: [String: Set<String>] = [:]
-    @State private var otherText: [String: String] = [:]
-    /// The question shown, when there are several (one tab each).
-    @State private var current = 0
-    /// The option whose preview is shown, per question.
-    @State private var highlighted: [String: String] = [:]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: appState.sf(10)) {
-            HStack(spacing: appState.sf(6)) {
-                Image(systemName: "questionmark.bubble.fill")
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(Color.accentColor)
-                Text(questions.count == 1 ? "Claude has a question" : "Claude has \(questions.count) questions")
-                    .font(.system(size: appState.sf(12), weight: .semibold))
-                Spacer()
-            }
-
-            if questions.count > 1 { tabs }
-
-            if questions.indices.contains(current) {
-                questionBlock(questions[current])
-            }
-
-            HStack(spacing: appState.sf(6)) {
-                Button("Submit answers") { onAnswer(answers) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(!isComplete)
-                    .keyboardShortcut(.defaultAction)
-                Button("Skip") { onAnswer(nil) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                if questions.count > 1 && current < questions.count - 1 {
-                    Button("Next") { current += 1 }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-                Spacer()
-            }
-        }
-        .padding(appState.sf(10))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: appState.sf(8)))
-        .overlay(
-            RoundedRectangle(cornerRadius: appState.sf(8))
-                .strokeBorder(Color.accentColor.opacity(0.4), lineWidth: 1)
-        )
-        .padding(.horizontal, appState.sf(10))
-        .padding(.vertical, appState.sf(4))
-    }
-
-    /// One tab per question, marked once answered.
-    private var tabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: appState.sf(4)) {
-                ForEach(Array(questions.enumerated()), id: \.element.id) { index, question in
-                    let answered = answers[question.question] != nil
-                    Button { current = index } label: {
-                        HStack(spacing: appState.sf(3)) {
-                            if answered {
-                                Image(systemName: "checkmark").font(.system(size: appState.sf(8), weight: .bold))
-                            }
-                            Text(question.header.isEmpty ? "Question \(index + 1)" : question.header)
-                                .font(.system(size: appState.sf(10.5), weight: index == current ? .semibold : .regular))
-                        }
-                        .padding(.horizontal, appState.sf(7))
-                        .padding(.vertical, appState.sf(3))
-                        .background(index == current ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05),
-                                    in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(index == current ? .isSelected : [])
-                    .accessibilityValue(answered ? "Answered" : "Not answered")
-                }
-            }
-        }
-    }
-
-    private func questionBlock(_ question: ClaudeQuestion) -> some View {
-        VStack(alignment: .leading, spacing: appState.sf(6)) {
-            if !question.header.isEmpty && questions.count == 1 {
-                Text(question.header.uppercased())
-                    .font(.system(size: appState.sf(9), weight: .semibold))
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
-            }
-            Text(question.question)
-                .font(.system(size: appState.sf(12)))
-                .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(question.options) { option in
-                optionRow(option, in: question)
-            }
-
-            TextField("Type your answer…", text: Binding(
-                get: { otherText[question.id] ?? "" },
-                set: { value in
-                    otherText[question.id] = value
-                    // A typed answer replaces a single choice, as in the CLI.
-                    if !question.multiSelect, !value.isEmpty { selections[question.id] = [] }
-                }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: appState.sf(11)))
-            .onSubmit { if current < questions.count - 1 { current += 1 } }
-
-            if question.options.contains(where: { $0.preview != nil }) {
-                previewPane(question)
-            }
-        }
-    }
-
-    /// The highlighted option's preview, captioned with its label.
-    private func previewPane(_ question: ClaudeQuestion) -> some View {
-        let label = highlighted[question.id]
-            ?? question.options.first { selections[question.id]?.contains($0.label) == true }?.label
-            ?? question.options.first?.label
-        let option = question.options.first { $0.label == label }
-        return VStack(alignment: .leading, spacing: appState.sf(4)) {
-            if let label {
-                Text(label).font(.system(size: appState.sf(9.5), weight: .semibold)).foregroundStyle(.secondary)
-            }
-            if let preview = option?.preview {
-                AssistantTextRow(text: preview, isStreaming: false)
-            } else {
-                Text("No preview for this option").font(.system(size: appState.sf(10.5))).foregroundStyle(.tertiary)
-            }
-        }
-        .padding(appState.sf(8))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: appState.sf(6)))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Preview: \(label ?? "")")
-    }
-
-    private func optionRow(_ option: ClaudeQuestion.Option, in question: ClaudeQuestion) -> some View {
-        let selected = selections[question.id]?.contains(option.label) == true
-        let glyph = question.multiSelect
-            ? (selected ? "checkmark.square.fill" : "square")
-            : (selected ? "largecircle.fill.circle" : "circle")
-
-        return Button {
-            toggle(option.label, in: question)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: appState.sf(8)) {
-                Image(systemName: glyph)
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                VStack(alignment: .leading, spacing: appState.sf(1)) {
-                    Text(option.label)
-                        .font(.system(size: appState.sf(11.5), weight: .medium))
-                        .foregroundStyle(.primary)
-                    if !option.description.isEmpty {
-                        Text(option.description)
-                            .font(.system(size: appState.sf(10.5)))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, appState.sf(8))
-            .padding(.vertical, appState.sf(6))
-            .background(
-                RoundedRectangle(cornerRadius: appState.sf(6))
-                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { inside in if inside { highlighted[question.id] = option.label } }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func toggle(_ label: String, in question: ClaudeQuestion) {
-        var chosen = selections[question.id] ?? []
-        highlighted[question.id] = label
-        if question.multiSelect {
-            if chosen.contains(label) { chosen.remove(label) } else { chosen.insert(label) }
-        } else {
-            chosen = [label]
-            otherText[question.id] = ""
-        }
-        selections[question.id] = chosen
-        // A single choice moves on to the next question, as in the extension.
-        if !question.multiSelect, let index = questions.firstIndex(of: question), index == current,
-           current < questions.count - 1 {
-            current += 1
-        }
-    }
-
-    /// The answer per question: chosen labels in option order, then any
-    /// typed text, joined with ", " for multi-select.
-    private var answers: [String: String] {
-        var result: [String: String] = [:]
-        for question in questions {
-            let chosen = question.options.map(\.label).filter { selections[question.id]?.contains($0) == true }
-            let other = (otherText[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let parts = chosen + (other.isEmpty ? [] : [other])
-            if !parts.isEmpty { result[question.question] = parts.joined(separator: ", ") }
-        }
-        return result
-    }
-
-    private var isComplete: Bool {
-        answers.count == questions.count
-    }
-}
-
-// MARK: - ClaudePlanCard
+// MARK: - Plans
 
 /// How the user answers a plan.
 enum ClaudePlanDecision: Equatable {
@@ -848,114 +627,93 @@ enum ClaudePlanDecision: Equatable {
     case keepPlanning(feedback: String, comments: [ClaudePlanComment] = [])
 }
 
-/// `ExitPlanMode`'s plan, rendered as the document it is, with the three
-/// answers the CLI and VS Code offer.
-struct ClaudePlanCard: View {
+/// `ExitPlanMode`'s plan, as the document it is — Athena's stand-in for
+/// the extension's markdown preview tab. Select a passage to comment on it;
+/// the comments go with the answer given in the composer's card.
+struct ClaudePlanDocument: View {
     @Environment(AppState.self) private var appState
 
+    let request: ClaudePermissionRequest
     let plan: ClaudePlanProposal
-    let onDecision: (ClaudePlanDecision) -> Void
 
-    @State private var feedback = ""
-    @State private var isGivingFeedback = false
-    @FocusState private var feedbackFocused: Bool
-    /// Comments on passages of the plan, and the one being written.
-    @State private var comments: [ClaudePlanComment] = []
     @State private var selection = ""
     @State private var commentPassage: String?
     @State private var commentText = ""
+    @FocusState private var commentFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: appState.sf(8)) {
-            HStack(spacing: appState.sf(6)) {
-                Image(systemName: "list.bullet.clipboard.fill")
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(Color.accentColor)
-                Text(comments.isEmpty ? "Accept this plan?" : "Continue planning")
-                    .font(.system(size: appState.sf(12), weight: .semibold))
-                Spacer()
-                if let path = plan.filePath {
-                    Button {
-                        Task { await appState.openFile(URL(fileURLWithPath: path)) }
-                    } label: {
-                        Label("Open plan", systemImage: "arrow.up.forward.square")
-                            .font(.system(size: appState.sf(10.5)))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-                    .help("Open the plan in the editor — edits you make there are sent when you approve")
-                }
-            }
-
+        let style = appState.claudeStyle
+        let shape = RoundedRectangle(cornerRadius: appState.sf(5))
+        VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 AssistantTextRow(text: plan.text, isStreaming: false,
                                  onSelectionChange: { selection = $0.trimmingCharacters(in: .whitespacesAndNewlines) })
             }
             .frame(maxHeight: appState.sf(360))
+            .fixedSize(horizontal: false, vertical: true)
             .padding(appState.sf(8))
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: appState.sf(6)))
 
-            commentsSection
+            Rectangle().fill(style.border).frame(height: 1)
 
-            if isGivingFeedback {
-                feedbackEditor
-            } else {
-                buttons
-            }
+            commentBar
+                .padding(.horizontal, appState.sf(10))
+                .padding(.vertical, appState.sf(6))
         }
-        .padding(appState.sf(10))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: appState.sf(8)))
-        .overlay(
-            RoundedRectangle(cornerRadius: appState.sf(8))
-                .strokeBorder(Color.accentColor.opacity(0.4), lineWidth: 1)
-        )
-        .padding(.horizontal, appState.sf(10))
+        .background(style.toolBackground, in: shape)
+        .overlay(shape.strokeBorder(style.border, lineWidth: 1))
+        // Under the tool row's text, out to the timeline's edge (the row
+        // sits 10pt outside the timeline's own padding).
+        .padding(.leading, appState.sf(ClaudeStyle.railInset + 10))
+        .padding(.trailing, appState.sf(ClaudeStyle.sidePadding - 10))
         .padding(.vertical, appState.sf(4))
     }
 
-    /// "Select text in the preview to add comments", the comments so far,
-    /// and the one being written.
+    /// "Select text in the preview to add comments", or the comment being
+    /// written on the selected passage.
     @ViewBuilder
-    private var commentsSection: some View {
-        VStack(alignment: .leading, spacing: appState.sf(5)) {
-            if !comments.isEmpty {
-                Text("Comments (\(comments.count))").font(.system(size: appState.sf(10.5), weight: .semibold))
-                ForEach(comments) { comment in
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("\"" + (comment.selectedText.count > 80 ? String(comment.selectedText.prefix(80)) + "…" : comment.selectedText) + "\"")
-                                .font(.system(size: appState.sf(10), design: .serif)).italic().foregroundStyle(.secondary)
-                            Text(comment.comment).font(.system(size: appState.sf(11)))
-                        }
-                        Spacer()
-                        Button("×") { comments.removeAll { $0.id == comment.id } }
-                            .buttonStyle(.plain)
-                            .help("Remove comment")
-                    }
+    private var commentBar: some View {
+        let style = appState.claudeStyle
+        if let passage = commentPassage {
+            VStack(alignment: .leading, spacing: appState.sf(6)) {
+                Text("\"" + (passage.count > 80 ? String(passage.prefix(80)) + "…" : passage) + "\"")
+                    .font(.system(size: appState.sf(11.05))).italic()
+                    .foregroundStyle(style.secondaryForeground)
+                TextField("Add a comment", text: $commentText, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: appState.sf(13)))
+                    .lineLimit(1...4)
+                    .focused($commentFocused)
+                    .onSubmit(addComment)
+                    .onExitCommand { commentPassage = nil; commentText = "" }
+                HStack(spacing: appState.sf(6)) {
+                    Button("Add comment", action: addComment)
+                        .controlSize(.small)
+                        .disabled(commentText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Cancel") { commentPassage = nil; commentText = "" }
+                        .controlSize(.small)
                 }
             }
-            if let passage = commentPassage {
-                TextField("Comment on “\(passage.prefix(40))…”", text: $commentText, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: appState.sf(11)))
-                    .onSubmit(addComment)
-                HStack {
-                    Button("Add comment", action: addComment).controlSize(.small)
-                        .disabled(commentText.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("Cancel") { commentPassage = nil; commentText = "" }.controlSize(.small)
-                }
-            } else {
-                HStack {
-                    Text(comments.isEmpty ? "Select text in the preview to add comments"
-                         : "\(comments.count) comment\(comments.count == 1 ? "" : "s") will be included as feedback")
-                        .font(.system(size: appState.sf(10.5)))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if !selection.isEmpty {
-                        Button("Comment on selection") { commentPassage = selection }
-                            .controlSize(.small)
+        } else {
+            HStack(spacing: appState.sf(8)) {
+                Text("Select text in the preview to add comments")
+                    .font(.system(size: appState.sf(11.05)))
+                    .foregroundStyle(style.secondaryForeground)
+                Spacer(minLength: 0)
+                if !selection.isEmpty {
+                    Button("Comment") {
+                        commentPassage = selection
+                        commentFocused = true
                     }
+                    .controlSize(.small)
+                }
+                if let path = plan.filePath {
+                    Button("Open plan") {
+                        Task { await appState.openFile(URL(fileURLWithPath: path)) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: appState.sf(11.05)))
+                    .foregroundStyle(style.link)
+                    .help("Open the plan in the editor — edits you make there are sent when you approve")
                 }
             }
         }
@@ -965,67 +723,8 @@ struct ClaudePlanCard: View {
         guard let passage = commentPassage else { return }
         let text = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        comments.append(ClaudePlanComment(selectedText: passage, comment: text))
+        appState.claudePlanComments[request.id, default: []].append(ClaudePlanComment(selectedText: passage, comment: text))
         commentPassage = nil
         commentText = ""
-    }
-
-    private var buttons: some View {
-        VStack(alignment: .leading, spacing: appState.sf(6)) {
-            Button {
-                onDecision(.approve(.acceptEdits, comments: comments))
-            } label: {
-                Text("Yes, and auto-accept edits").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.defaultAction)
-
-            Button {
-                onDecision(.approve(.normal, comments: comments))
-            } label: {
-                Text("Yes, and manually approve edits").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            Button {
-                if comments.isEmpty {
-                    isGivingFeedback = true
-                    feedbackFocused = true
-                } else {
-                    onDecision(.keepPlanning(feedback: "", comments: comments))
-                }
-            } label: {
-                Text(comments.isEmpty ? "No, keep planning" : "Send feedback and keep planning").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-    }
-
-    private var feedbackEditor: some View {
-        VStack(alignment: .leading, spacing: appState.sf(6)) {
-            TextField("What should Claude change in the plan?", text: $feedback, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: appState.sf(11)))
-                .lineLimit(1...6)
-                .focused($feedbackFocused)
-                .onSubmit { submitFeedback() }
-            HStack(spacing: appState.sf(6)) {
-                Button(feedback.trimmingCharacters(in: .whitespaces).isEmpty ? "No, keep planning" : "Send feedback and keep planning") { submitFeedback() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                Button("Cancel") { isGivingFeedback = false }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Spacer()
-            }
-        }
-    }
-
-    private func submitFeedback() {
-        let trimmed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
-        onDecision(.keepPlanning(feedback: trimmed, comments: comments))
     }
 }

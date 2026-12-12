@@ -17,6 +17,8 @@ struct ClaudePermissionCard: View {
 
     let request: ClaudePermissionRequest
     let onDecision: (ClaudePermissionDecision) -> Void
+    /// The answer to an `ExitPlanMode` request.
+    var onPlan: ((ClaudePlanDecision) -> Void)? = nil
     /// Reopens the side-by-side review of an edit, from the title.
     var onReview: (() -> Void)? = nil
 
@@ -33,23 +35,46 @@ struct ClaudePermissionCard: View {
     /// Answers are refused for the first half second, as in the extension,
     /// so a keystroke meant for the composer can't approve anything.
     @State private var ready = false
-    @State private var hoveredSlot: Slot?
     @State private var commandHovered = false
     @State private var detailsOpen = false
     @FocusState private var focus: Field?
 
     private var prompt: ClaudePermissionPrompt {
-        ClaudePermissionPrompt(request: request) { name in
+        if isPlan {
+            var prompt = ClaudePermissionPrompt(lead: comments.isEmpty ? "Accept this plan?" : "Continue planning")
+            prompt.descriptions = [comments.isEmpty
+                ? "Select text in the preview to add comments"
+                : "\(comments.count) comment\(comments.count == 1 ? "" : "s") will be included as feedback"]
+            return prompt
+        }
+        return ClaudePermissionPrompt(request: request) { name in
             appState.claudeSlashCommands.first { $0.name == name }?.description
         }
     }
 
-    private var offersSave: Bool { !request.suggestions.isEmpty }
+    private var isPlan: Bool { request.plan != nil }
 
-    private var slots: [Slot] { offersSave ? [.yes, .save, .no, .reason] : [.yes, .no, .reason] }
+    /// Comments made on the plan in the conversation.
+    private var comments: [ClaudePlanComment] { appState.claudePlanComments[request.id] ?? [] }
+
+    /// Approving a plan goes to auto mode where the model offers it.
+    private var approvalMode: ClaudePermissionMode {
+        appState.claudeCurrentModel?.supportsAutoMode == true ? .auto : .acceptEdits
+    }
+
+    private var offersSave: Bool { isPlan || !request.suggestions.isEmpty }
+
+    private var slots: [Slot] {
+        // With comments on the plan, the only answer is to send them.
+        if isPlan && !comments.isEmpty { return [.no, .reason] }
+        return offersSave ? [.yes, .save, .no, .reason] : [.yes, .no, .reason]
+    }
+
+    /// The digit shown on, and typed for, each answer.
+    private func number(of slot: Slot) -> Int { (slots.firstIndex(of: slot) ?? 0) + 1 }
 
     /// ← → change the destination only when the option names one.
-    private var choosesDestination: Bool { request.saveLabel.contains(.destination) }
+    private var choosesDestination: Bool { !isPlan && request.saveLabel.contains(.destination) }
 
     var body: some View {
         let style = appState.claudeStyle
@@ -105,6 +130,9 @@ struct ClaudePermissionCard: View {
         let style = appState.claudeStyle
         let prompt = prompt
         VStack(alignment: .leading, spacing: 0) {
+            if isPlan && !comments.isEmpty && !folded {
+                planComments
+            }
             title(prompt)
                 .claudeLineHeight(.boldSystemFont(ofSize: appState.sf(14.3)))
                 .onTapGesture { onReview?() }
@@ -260,45 +288,78 @@ struct ClaudePermissionCard: View {
 
     private var buttons: some View {
         VStack(alignment: .leading, spacing: appState.sf(8)) {
-            optionButton(.yes, number: 1) { Text("Yes") }
-            if offersSave {
-                optionButton(.save, number: 2) { saveLabel }
+            if slots.contains(.yes) {
+                optionButton(.yes, number: number(of: .yes)) {
+                    Text(!isPlan ? "Yes" : approvalMode == .auto ? "Yes, and use auto mode" : "Yes, and auto-accept")
+                }
             }
-            optionButton(.no, number: offersSave ? 3 : 2) { Text("No") }
+            if slots.contains(.save) {
+                optionButton(.save, number: number(of: .save)) {
+                    if isPlan { Text("Yes, and manually approve edits") } else { saveLabel }
+                }
+            }
+            optionButton(.no, number: number(of: .no)) {
+                Text(!isPlan ? "No" : comments.isEmpty ? "No, keep planning" : "Send feedback and keep planning")
+            }
             reasonField
         }
     }
 
+    /// "Comments (2)" and each comment on the plan, quoted, with ×.
+    private var planComments: some View {
+        let style = appState.claudeStyle
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Comments (\(comments.count))")
+                .font(.system(size: appState.sf(13), weight: .semibold))
+                .padding(.bottom, appState.sf(4))
+            ScrollView {
+                VStack(alignment: .leading, spacing: appState.sf(6)) {
+                    ForEach(comments) { comment in
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("\"" + (comment.selectedText.count > 80 ? String(comment.selectedText.prefix(80)) + "…" : comment.selectedText) + "\"")
+                                    .font(.system(size: appState.sf(11.7))).italic()
+                                    .opacity(0.7)
+                                Text(comment.comment)
+                                    .font(.system(size: appState.sf(13)))
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("×") {
+                                appState.claudePlanComments[request.id]?.removeAll { $0.id == comment.id }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: appState.sf(13)))
+                            .foregroundStyle(style.secondaryForeground)
+                            .padding(.horizontal, appState.sf(4))
+                            .help("Remove comment")
+                        }
+                        .padding(.leading, appState.sf(8))
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(style.secondaryForeground).frame(width: 2)
+                        }
+                    }
+                }
+                .padding(.trailing, 2)
+                .padding(.top, 2)
+            }
+            .frame(maxHeight: appState.sf(160))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(style.foreground)
+        .padding(.bottom, appState.sf(8))
+    }
+
     /// One numbered answer. The keyboard's choice is drawn as the primary
     /// button: blue, white and bold.
-    private func optionButton(_ slot: Slot, number: Int, @ViewBuilder label: () -> some View) -> some View {
-        let style = appState.claudeStyle
-        let isPrimary = ready && slots.firstIndex(of: slot) == focusedIndex && focus != .reason
-        let shape = RoundedRectangle(cornerRadius: 4)
-        return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("\(number)")
-                .opacity(0.6)
-                .padding(.trailing, appState.sf(4))
-            Text(" ")
-            label()
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .font(.system(size: appState.sf(13), weight: isPrimary ? .bold : .medium))
-        .foregroundStyle(isPrimary ? style.buttonForeground : style.foreground)
-        .padding(.vertical, appState.sf(6))
-        .padding(.horizontal, appState.sf(8))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isPrimary ? style.buttonBackground : .clear, in: shape)
-        .overlay(shape.strokeBorder(isPrimary ? .clear : style.transparentInnerBorder, lineWidth: 1))
-        .brightness(hoveredSlot == slot && ready ? 0.04 : 0)
-        .opacity(ready ? 1 : 0.5)
-        .contentShape(shape)
-        .onHover { hoveredSlot = $0 ? slot : (hoveredSlot == slot ? nil : hoveredSlot) }
-        .onTapGesture { activate(slot) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { activate(slot) }
+    private func optionButton(_ slot: Slot, number: Int, @ViewBuilder label: @escaping () -> some View) -> some View {
+        ClaudePromptOptionButton(
+            number: number,
+            isPrimary: slots.firstIndex(of: slot) == focusedIndex && focus != .reason,
+            ready: ready,
+            action: { activate(slot) },
+            label: label
+        )
     }
 
     /// "Yes, allow npm test for this project (just you)" — the destination
@@ -394,9 +455,9 @@ struct ClaudePermissionCard: View {
         case .rightArrow where slots[safe: focusedIndex] == .save && choosesDestination:
             cycleDestination(1)
         default:
-            let digits: [String: Slot] = offersSave
-                ? ["1": .yes, "2": .save, "3": .no, "4": .reason]
-                : ["1": .yes, "2": .no, "3": .reason, "4": .reason]
+            // 1… answer in order; the last digit, and 4, go to the text.
+            var digits: [String: Slot] = ["4": .reason]
+            for (index, slot) in slots.enumerated() { digits[String(index + 1)] = slot }
             guard let slot = digits[press.characters] else { return .ignored }
             activate(slot)
         }
@@ -424,6 +485,10 @@ struct ClaudePermissionCard: View {
     }
 
     private func allow(saving: Bool) {
+        if isPlan {
+            onPlan?(.approve(saving ? .normal : approvalMode, comments: comments))
+            return
+        }
         let edited = command.flatMap { text -> JSONValue? in
             guard text != prompt.inputs.first, var object = request.input.objectValue else { return nil }
             object["command"] = .string(text)
@@ -439,6 +504,10 @@ struct ClaudePermissionCard: View {
     }
 
     private func deny(saying text: String?) {
+        if isPlan {
+            onPlan?(.keepPlanning(feedback: text ?? "", comments: comments))
+            return
+        }
         onDecision(.denied(saying: text))
     }
 
@@ -493,6 +562,55 @@ struct ClaudePermissionCard: View {
     static func oneLine(_ text: String) -> String {
         text.replacingOccurrences(of: "\r\n", with: "⏎")
             .components(separatedBy: .newlines).joined(separator: "⏎")
+    }
+}
+
+// MARK: - ClaudePromptOptionButton
+
+/// A numbered answer on a prompt card ("1 Yes"): a hairline box, or, when
+/// it is the keyboard's choice, the blue primary button. Dimmed and inert
+/// until the card is ready.
+struct ClaudePromptOptionButton<Label: View>: View {
+    @Environment(AppState.self) private var appState
+
+    let number: Int
+    let isPrimary: Bool
+    let ready: Bool
+    var enabled = true
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var hovered = false
+
+    var body: some View {
+        let style = appState.claudeStyle
+        let active = ready && enabled
+        let primary = isPrimary && active
+        let shape = RoundedRectangle(cornerRadius: 4)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("\(number)")
+                .opacity(0.6)
+                .padding(.trailing, appState.sf(4))
+            Text(" ")
+            label()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: appState.sf(13), weight: primary ? .bold : .medium))
+        .foregroundStyle(primary ? style.buttonForeground : style.foreground)
+        .padding(.vertical, appState.sf(6))
+        .padding(.horizontal, appState.sf(8))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(primary ? style.buttonBackground : .clear, in: shape)
+        .overlay(shape.strokeBorder(primary ? .clear : style.transparentInnerBorder, lineWidth: 1))
+        .brightness(hovered && active ? 0.04 : 0)
+        .opacity(active ? 1 : 0.5)
+        .contentShape(shape)
+        .onHover { hovered = $0 }
+        .onTapGesture { if active { action() } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if active { action() } }
     }
 }
 

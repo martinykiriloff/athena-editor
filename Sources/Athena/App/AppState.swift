@@ -488,6 +488,10 @@ final class AppState {
         get { claudeTarget.claudePendingPermissions }
         set { claudeTarget.claudePendingPermissions = newValue }
     }
+    var claudePlanComments: [String: [ClaudePlanComment]] {
+        get { claudeTarget.claudePlanComments }
+        set { claudeTarget.claudePlanComments = newValue }
+    }
     var claudeQueuedMessages: [String] {
         get { claudeTarget.claudeQueuedMessages }
         set { claudeTarget.claudeQueuedMessages = newValue }

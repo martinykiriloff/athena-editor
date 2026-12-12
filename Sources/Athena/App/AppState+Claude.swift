@@ -724,6 +724,7 @@ extension AppState {
     /// Answers a permission prompt and removes it from the queue.
     func resolveClaudePermission(_ request: ClaudePermissionRequest, decision: ClaudePermissionDecision) {
         claudePendingPermissions.removeAll { $0.id == request.id }
+        claudePlanComments[request.id] = nil
         removeClaudeItem(id: claudePermissionItemId(request.id))
 
         // Reflect the outcome on the tool row so the transcript reads correctly.
@@ -734,7 +735,7 @@ extension AppState {
                 case .allowEdited(let input), .allowEditedAlways(let input, _):
                     call.status = .running
                     call.input = input
-                case .deny:                    call.status = .denied
+                case .deny, .stop:             call.status = .denied
                 }
             }
         }
@@ -782,7 +783,10 @@ extension AppState {
     func resolveClaudePlan(_ request: ClaudePermissionRequest, decision: ClaudePlanDecision) {
         switch decision {
         case .keepPlanning(let feedback, let comments):
-            resolveClaudePermission(request, decision: .deny(message: Self.claudeKeepPlanningMessage(feedback: feedback, comments: comments)))
+            let message = Self.claudeKeepPlanningMessage(feedback: feedback, comments: comments)
+            // Nothing typed and nothing commented: the turn stops, as in the extension.
+            let quiet = feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && comments.isEmpty
+            resolveClaudePermission(request, decision: quiet ? .stop(message: message) : .deny(message: message))
 
         case .approve(let mode, let comments):
             let setMode = ClaudePermissionSuggestion(
@@ -814,7 +818,7 @@ extension AppState {
     /// The extension's "keep planning" messages, word for word.
     nonisolated static func claudeKeepPlanningMessage(feedback: String, comments: [ClaudePlanComment]) -> String {
         let rejected = ClaudePermissionDecision.rejectedPrefix
-        let stayed = "User chose to stay in plan mode and continue planning"
+        let stayed = ClaudePermissionDecision.keepPlanning
         let typed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
         let head = typed.isEmpty ? stayed : "\(rejected) \(typed)"
         guard !comments.isEmpty else { return head }

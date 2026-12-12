@@ -245,6 +245,14 @@ actor ClaudeAgentService {
                 "decisionClassification": "user_temporary",
             ]
 
+        case .stop(let message):
+            payload = [
+                "behavior": "deny",
+                "message": message,
+                "interrupt": true,
+                "decisionClassification": "user_reject",
+            ]
+
         case .deny(let message):
             payload = [
                 "behavior": "deny",

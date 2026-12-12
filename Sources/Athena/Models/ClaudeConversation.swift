@@ -46,6 +46,9 @@ final class ClaudeConversation: Identifiable {
     var claudeSlashCommands: [ClaudeSlashCommand] = []
     /// Permission prompts waiting on the user, oldest first.
     var claudePendingPermissions: [ClaudePermissionRequest] = []
+    /// Comments on a pending plan's passages, by permission request id —
+    /// made on the plan in the conversation, sent with the card's answer.
+    var claudePlanComments: [String: [ClaudePlanComment]] = [:]
     /// Turns typed while the agent was busy; flushed when it goes idle.
     var claudeQueuedMessages: [String] = []
     /// An @codebase lookup runs before the turn is sent; Stop during it

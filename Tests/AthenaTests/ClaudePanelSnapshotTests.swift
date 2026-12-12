@@ -313,8 +313,12 @@ struct ClaudePanelSnapshotTests {
             question(#"{"question":"Persist the theme where?","header":"Storage","options":[{"label":"localStorage"},{"label":"Cookie"}]}"#),
             question(#"{"question":"Which browsers?","header":"Browsers","multiSelect":true,"options":[{"label":"Chrome"},{"label":"Safari"}]}"#),
         ]
-        try await render(ClaudeQuestionCard(questions: questions) { _ in }, state: state, name: "question-tabs",
-                         size: CGSize(width: 380, height: 460))
+        let request = ClaudePermissionRequest(id: "q", toolUseId: nil, toolName: "AskUserQuestion", displayName: "AskUserQuestion",
+                                              input: .object([:]), reason: nil, suggestions: [])
+        try await render(ClaudeQuestionPrompt(request: request, questions: questions) { _ in }, state: state, name: "question-tabs",
+                         size: CGSize(width: 380, height: 520), settle: 900)
+        try await render(ClaudeQuestionPrompt(request: request, questions: questions) { _ in }, state: state, name: "question-tabs-wide",
+                         size: CGSize(width: 640, height: 460), settle: 900)
     }
 
     @Test func attachmentPills() async throws {
@@ -440,6 +444,8 @@ struct ClaudePanelSnapshotTests {
             ("edit", "Edit", #"{"file_path":"/tmp/probe/math.js","old_string":"export function add(a, b) {\n  return a + b\n}","new_string":"export function add(a, b) {\n  return a + b\n}\n\nexport function subtract(a, b) {\n  return a - b\n}"}"#,
              #"[{"type":"setMode","mode":"acceptEdits","destination":"session"}]"#),
             ("write", "Write", ##"{"file_path":"/tmp/probe/notes.md","content":"# Notes\n\nSubtract and multiply were added.\n"}"##, "[]"),
+            ("question", "AskUserQuestion", #"{"questions":[{"question":"Which test runner should I use?","header":"Runner","multiSelect":false,"options":[{"label":"Vitest","description":"Fast, Vite-native"},{"label":"Jest","description":"The classic"}]}]}"#, "[]"),
+            ("plan", "ExitPlanMode", ##"{"plan":"# Plan\n\n1. Add `subtract` to math.js\n2. Add `multiply` to math.js\n3. Run the tests"}"##, "[]"),
             ("fetch", "WebFetch", #"{"url":"https://example.com/docs","prompt":"Summarise the page"}"#,
              #"[{"type":"addRules","rules":[{"toolName":"WebFetch","ruleContent":"domain:example.com"}],"behavior":"allow","destination":"localSettings"}]"#),
         ]
@@ -462,6 +468,11 @@ struct ClaudePanelSnapshotTests {
             state.claudePendingPermissions = [request]
             try await render(ClaudePanel().island(), state: state, name: "parity-perm-\(name)",
                              size: CGSize(width: 500, height: 700), settle: 900)
+            if name == "plan" {
+                state.claudePlanComments[request.id] = [ClaudePlanComment(selectedText: "Run the tests", comment: "Use vitest")]
+                try await render(ClaudePanel().island(), state: state, name: "parity-perm-plan-comments",
+                                 size: CGSize(width: 500, height: 900), settle: 900)
+            }
         }
     }
 

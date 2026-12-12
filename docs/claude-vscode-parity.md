@@ -77,8 +77,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | "Don't ask again" worded from the CLI's suggestions ("Yes, allow npm test for this project (just you)"); the destination link (or ← →) cycles this project (just you) / all projects / this project (shared) / this session, remembered | ✅ | `updatedPermissions` |
 | Edit the Bash command before allowing it | ✅ | `updatedInput` |
 | Reject with a message; a plain No or Esc stops the turn with the extension's text | ✅ | deny `interrupt` |
-| Questions: several per request as tabs, option previews (markdown), "Type your answer…", Submit answers | ✅ | AskUserQuestion, `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT` |
-| Plan review: approve (auto mode / auto-accept / manual), keep planning | ✅ | ExitPlanMode |
+| Questions in the composer's place: a tab per question, radio buttons or checkboxes, Other with "Type your answer…", a preview beside the choices (side by side from 576pt), a single choice moves on after a beat, 1 Submit answers, × or Esc cancels | ✅ | AskUserQuestion, `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT` |
+| Plan review in the composer's place: "Accept this plan?", 1 Yes and use auto mode / auto-accept, 2 Yes and manually approve edits, 3 No keep planning, "Tell Claude what to do instead"; with comments, "Continue planning" and "Send feedback and keep planning" | ✅ (the plan itself stays in the conversation to read and comment on, where the extension opens a preview tab) | ExitPlanMode |
 | Plan review: comment on selected plan text; comments sent with approval or keep planning | ✅ | `userFeedback`/`userComments`, deny message |
 | Edit review: side-by-side diff, per-change accept/reject, editable proposal | ✅ | `updatedInput` |
 | Sandbox network-access prompt | ✅ ("Network Access <host>", "Allow network connection to this host?" — shape from the extension's code; a live prompt wasn't triggered: a sandboxed `curl` in a probe project ran without one) | `can_use_tool` SandboxNetworkAccess |

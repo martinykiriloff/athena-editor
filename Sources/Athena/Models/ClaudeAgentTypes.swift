@@ -684,6 +684,12 @@ enum ClaudePermissionDecision: Sendable, Equatable {
     /// Deny. With no message the extension's "STOP … and wait" text is sent
     /// and the turn is interrupted, as when the user presses No or Esc.
     case deny(message: String?)
+    /// Deny with this message and stop the turn — the extension's plain
+    /// "No, keep planning".
+    case stop(message: String)
+
+    /// The extension's text for keeping on planning with nothing to add.
+    static let keepPlanning = "User chose to stay in plan mode and continue planning"
 
     /// The extension's denial texts, word for word.
     static let rejectedPrefix = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection: "
