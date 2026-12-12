@@ -422,6 +422,11 @@ final class AppState {
     var claudeOnboardingDismissed: Bool = false
     /// Never show the checklist (VS Code's `hideOnboarding`).
     var claudeHideOnboarding: Bool = false
+    /// The checklist's X: hidden until the header's Learn button.
+    var claudeOnboardingCardClosed: Bool = false
+    /// A prompt was ever sent: the empty conversation then shows a random
+    /// tip instead of the first-run line (the extension's first-run flag).
+    var claudeFirstRunBypassed: Bool = false
     /// "Create Worktree": the name dialog and its progress.
     var claudeWorktreeDialogOpen: Bool = false
     var claudeWorktreeCreating: Bool = false
@@ -1672,6 +1677,7 @@ final class AppState {
         async let ccar = settingsService.value(for: "claudeContinueAfterReload", default: true)
         async let cobc = settingsService.value(for: "claudeOnboardingCompleted", default: [String]())
         async let cobd = settingsService.value(for: "claudeOnboardingDismissed", default: false)
+        async let cfrb = settingsService.value(for: "claudeFirstRunBypassed", default: false)
         async let chob = settingsService.value(for: "claudeHideOnboarding", default: false)
         async let cfv  = settingsService.value(for: "claudeFocusView", default: false)
         async let csbs = settingsService.value(for: "claudeScrollToBottomOnSend", default: true)
@@ -1720,6 +1726,7 @@ final class AppState {
         claudeContinueAfterReload = await ccar
         claudeOnboardingCompleted = Set(await cobc)
         claudeOnboardingDismissed = await cobd
+        claudeFirstRunBypassed = await cfrb
         claudeHideOnboarding = await chob
         claudeFocusView = await cfv
         claudeScrollToBottomOnSend = await csbs

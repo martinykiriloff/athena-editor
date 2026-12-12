@@ -21,12 +21,11 @@ struct ClaudePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
-            // Always shown, with "+" for a new session in a new tab — not
-            // only once a second tab exists, so tabs are there to find.
+            viewTitle
+            // As in the extension's sidebar, the panel shows one session;
+            // the others stay open and are reached from Session history.
             if appState.claudeLoginStep == nil {
-                ClaudeTabBar()
+                header
             }
             if appState.claudeLoginStep != nil {
                 // Signed out, or Switch account: the sign-in screen stands
@@ -202,61 +201,57 @@ struct ClaudePanel: View {
 
     // MARK: - Header
 
-    /// Titled like every sidebar panel so the panel says what it is; session
-    /// actions sit on the right, the way VS Code's views place them.
-    private var header: some View {
-        HStack(spacing: appState.sf(6)) {
-            Circle()
-                .fill(appState.claudeSessionIsLive ? Color.green : Color.secondary.opacity(0.5))
-                .frame(width: appState.sf(6), height: appState.sf(6))
+    /// VS Code's view title above the extension's webview: the view's name,
+    /// with Athena's own panel actions (account, background agents, close).
+    private var viewTitle: some View {
+        HStack(spacing: appState.sf(4)) {
+            Text("CLAUDE CODE")
+                .font(.system(size: appState.sf(11)))
+                .foregroundStyle(appState.claudeStyle.foreground)
                 .help(connectionLabel)
-
-            Text("CLAUDE")
-                .font(.system(size: appState.sf(11), weight: .semibold))
-                .foregroundStyle(.secondary)
-                .tracking(0.5)
-                .help(connectionLabel)
-
             if ClaudeAccount.available.count > 1 {
                 accountMenu
             }
-
             Spacer(minLength: appState.sf(4))
-
-            if appState.claudeSessionInfo?.isBilledPerToken == true, appState.claudeSessionCostUSD > 0 {
-                Text(String(format: "$%.2f", appState.claudeSessionCostUSD))
-                    .font(.system(size: appState.sf(10)).monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .help(String(format: "Session cost: $%.4f", appState.claudeSessionCostUSD))
+            BackgroundAgentsButton()
+            PanelIconButton(systemImage: "xmark", help: "Close Claude (⇧⌘A)") {
+                appState.showClaudePanel = false
             }
+        }
+        .padding(.leading, appState.sf(20))
+        .padding(.trailing, appState.sf(8))
+        .frame(height: appState.sf(35))
+    }
 
-            PanelIconButton(systemImage: "clock.arrow.circlepath", help: "Session history — past conversations, groups, archive") {
+    /// The extension's header: the session's title (click to rename), then
+    /// Bookmarks, Session history and New session.
+    private var header: some View {
+        HStack(spacing: appState.sf(4)) {
+            ClaudeSessionTitle()
+            Spacer(minLength: 0)
+            if appState.claudeOnboardingVisible {
+                ClaudeLearnButton { suggestion in useStarter(suggestion) }
+            }
+            ClaudeHeaderButton(icon: .bookmark, help: "Bookmarks", isOn: appState.claudeShowBookmarks) {
+                appState.claudeShowBookmarks.toggle()
+            }
+            ClaudeHeaderButton(icon: .history, help: "Session history", isOn: appState.claudeSessionManagerOpen) {
                 if appState.claudeSessionManagerOpen {
                     appState.claudeSessionManagerOpen = false
                 } else {
                     appState.openClaudeSessionManager()
                 }
             }
-
-            PanelIconButton(
-                systemImage: appState.claudeShowBookmarks ? "bookmark.fill" : "bookmark",
-                help: "Bookmarks — show your bookmarked responses beside the conversation"
-            ) {
-                appState.claudeShowBookmarks.toggle()
-            }
-
-            PanelIconButton(systemImage: "square.and.pencil", help: "New conversation (⇧⌘Esc) — opens in a new tab") {
+            ClaudeHeaderButton(icon: .newSession, help: "New session") {
                 appState.openClaudeConversationTab()
                 appState.claudeFocusRequest += 1
             }
-
-            PanelIconButton(systemImage: "xmark", help: "Close Claude (⇧⌘A)") {
-                appState.showClaudePanel = false
-            }
         }
-        .padding(.leading, appState.sf(12))
-        .padding(.trailing, appState.sf(6))
-        .frame(height: appState.sf(30))
+        .padding(appState.sf(6))
+        .background(appState.claudeStyle.background)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(appState.claudeStyle.border).frame(height: 1)
+        }
     }
 
     private var accountMenu: some View {
@@ -336,14 +331,21 @@ struct ClaudePanel: View {
     /// transcript store so the list matches `claude --resume` exactly.
     // MARK: - Timeline
 
+    @ViewBuilder
     private var timeline: some View {
+        if appState.claudeTimeline.isEmpty && !appState.claudeIsLoadingHistory && !appState.claudeIsStreaming {
+            ClaudeEmptyState { suggestion in useStarter(suggestion) }
+        } else {
+            scrollingTimeline
+        }
+    }
+
+    private var scrollingTimeline: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if appState.claudeTimeline.isEmpty && appState.claudeIsLoadingHistory {
                         historyLoadingRow
-                    } else if appState.claudeTimeline.isEmpty {
-                        emptyState
                     } else if appState.claudeFocusView {
                         focusTimeline
                     } else {
@@ -474,77 +476,6 @@ struct ClaudePanel: View {
         .frame(maxWidth: .infinity)
         .padding(.top, appState.sf(40))
         .accessibilityElement(children: .combine)
-    }
-
-        private var emptyState: some View {
-        VStack(spacing: appState.sf(14)) {
-            VStack(spacing: appState.sf(6)) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: appState.sf(26)))
-                    .foregroundStyle(Color.accentColor.opacity(0.8))
-                Text("What can I help you build?")
-                    .font(.system(size: appState.sf(14), weight: .semibold))
-                Text("Claude can read, edit and run code in this workspace.")
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            if appState.claudeOnboardingVisible {
-                ClaudeOnboardingView { suggestion in useStarter(suggestion) }
-            }
-
-            // Starters fill the composer rather than sending, so the user can
-            // adjust the prompt first.
-            VStack(spacing: appState.sf(6)) {
-                ForEach(starterPrompts, id: \.title) { starter in
-                    StarterPromptButton(title: starter.title, icon: starter.icon) {
-                        useStarter(starter.prompt)
-                    }
-                }
-            }
-
-            VStack(spacing: appState.sf(3)) {
-                Text("Type / for commands · @ to attach files")
-                    .font(.system(size: appState.sf(10.5)))
-                    .foregroundStyle(.tertiary)
-                if let info = appState.claudeSessionInfo {
-                    Text("\(info.tools.count) tools · \(info.mcpServers.filter(\.isConnected).count) MCP servers")
-                        .font(.system(size: appState.sf(10)))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .frame(maxWidth: appState.sf(320))
-        .padding(.horizontal, appState.sf(16))
-        .padding(.top, appState.sf(36))
-        .frame(maxWidth: .infinity)
-    }
-
-    private struct StarterPrompt {
-        let title: String
-        let icon: String
-        let prompt: String
-    }
-
-    /// File-scoped starters while a file is focused, workspace-scoped otherwise.
-    private var starterPrompts: [StarterPrompt] {
-        if appState.focusedTab != nil {
-            return [
-                StarterPrompt(title: "Explain this file", icon: "text.magnifyingglass",
-                              prompt: "Explain what this file does and how it fits into the project."),
-                StarterPrompt(title: "Find bugs in this file", icon: "ladybug",
-                              prompt: "Review this file for bugs and edge cases."),
-                StarterPrompt(title: "Write tests for this file", icon: "checkmark.seal",
-                              prompt: "Write tests for this file, following the project's existing test conventions."),
-            ]
-        }
-        return [
-            StarterPrompt(title: "Explain this codebase", icon: "map",
-                          prompt: "Give me an overview of this codebase: its structure, main components and how they fit together."),
-            StarterPrompt(title: "Find where to start", icon: "signpost.right",
-                          prompt: "I'm new to this project. Where should I start reading, and how do I build and run it?"),
-        ]
     }
 
     private func useStarter(_ prompt: String) {
@@ -1470,42 +1401,6 @@ private struct PanelIconButton: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .help(help)
-    }
-}
-
-// MARK: - StarterPromptButton
-
-private struct StarterPromptButton: View {
-    @Environment(AppState.self) private var appState
-
-    let title: String
-    let icon: String
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: appState.sf(7), style: .continuous)
-
-        Button(action: action) {
-            HStack(spacing: appState.sf(8)) {
-                Image(systemName: icon)
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: appState.sf(16))
-                Text(title)
-                    .font(.system(size: appState.sf(11.5)))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, appState.sf(10))
-            .padding(.vertical, appState.sf(7))
-            .background(shape.fill(Color.primary.opacity(isHovered ? 0.07 : 0.035)))
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
     }
 }
 

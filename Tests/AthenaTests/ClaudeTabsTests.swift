@@ -35,7 +35,7 @@ struct ClaudeTabsTests {
         #expect(state.claudeTimeline.isEmpty, "the new tab starts empty")
         #expect(first.service !== second.service)
         #expect(first.title == "first")
-        #expect(second.title == "New conversation")
+        #expect(second.title == "Untitled")
         state.selectClaudeConversation(first.id)
         #expect(state.claudeTimeline.count == 1)
     }

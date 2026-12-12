@@ -20,7 +20,7 @@ struct ClaudeMilestone: Identifiable, Sendable, Equatable {
             description: nil,
             suggestions: ["Update or create a helpful README", "Write a test for a recent change",
                           "Explore the codebase and suggest a change", "Just create a sample file"],
-            footer: "In Ask before editing mode, Claude will never change files without approval."),
+            footer: "In Manual mode, Claude asks for approval before each edit."),
         ClaudeMilestone(
             id: "highlight-code", title: "Highlight code and ask for edits",
             successTitle: "highlighted code and prompted Claude",
@@ -34,12 +34,12 @@ struct ClaudeMilestone: Identifiable, Sendable, Equatable {
                           "In CLAUDE.md, remember that I always prefer..."],
             footer: nil),
         ClaudeMilestone(
-            id: "auto-accept", title: "Let Claude edit without stopping", successTitle: "used Auto-Accept mode",
-            description: "By default, Claude asks you before editing a file. Press Shift-Tab or click the mode picker to switch to Auto-Accept mode. Then, send a prompt and watch Claude edit without stopping!",
+            id: "auto-accept", title: "Let Claude edit without stopping", successTitle: "let Claude edit automatically",
+            description: "Click the mode picker and choose Edit automatically. Shift+Tab in the message box cycles through the modes too. Then send a prompt and watch Claude edit without stopping.",
             suggestions: [], footer: nil),
         ClaudeMilestone(
             id: "plan-mode", title: "Use Plan mode for complex changes", successTitle: "used Plan mode",
-            description: "Press Shift-Tab twice, or click the mode picker twice, to cycle into Plan Mode. This forces Claude to write a detailed plan before it can edit any code.",
+            description: "Click the mode picker and choose Plan. Shift+Tab in the message box cycles through the modes too. Claude then writes a detailed plan before it edits any code.",
             suggestions: [], footer: nil),
     ]
 

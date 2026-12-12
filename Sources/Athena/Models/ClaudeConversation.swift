@@ -129,7 +129,7 @@ final class ClaudeConversation: Identifiable {
     var claudeThinkingTokenEstimate: Int?
     var claudeMCPServers: [ClaudeMCPServer] = []
 
-    /// The tab's name: the user's, else the first prompt, else "New conversation".
+    /// The tab's name: the user's, else the first prompt, else "Untitled" (as the extension).
     var title: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
         if let generatedTitle, !generatedTitle.isEmpty { return generatedTitle }
@@ -139,7 +139,7 @@ final class ClaudeConversation: Identifiable {
                 return line.count > 40 ? String(line.prefix(39)) + "…" : line
             }
         }
-        return "New conversation"
+        return "Untitled"
     }
 
     /// Waiting on the user: a permission, question or plan.

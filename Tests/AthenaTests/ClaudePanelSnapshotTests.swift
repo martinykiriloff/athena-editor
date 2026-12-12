@@ -36,6 +36,8 @@ struct ClaudePanelSnapshotTests {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
+        // As the app does: the window's appearance follows the theme.
+        window.appearance = NSAppearance(named: state.currentTheme.isDark ? .darkAqua : .aqua)
         window.makeKeyAndOrderFront(nil)
         let clock = ContinuousClock()
         try await clock.sleep(until: clock.now.advanced(by: .milliseconds(400)))
@@ -386,6 +388,26 @@ struct ClaudePanelSnapshotTests {
             ClaudeChromeBrowser(deviceId: "d2", name: "Home Chrome", osPlatform: "macOS", current: false),
         ]
         try await render(ClaudeChromeDialogView(), state: state, name: "chrome-dialog", size: CGSize(width: 520, height: 520))
+    }
+
+    /// The panel showing a recorded session, for side-by-side comparison with
+    /// the Claude Code extension rendering the same transcript. Opt-in:
+    /// `ATHENA_PARITY_TRANSCRIPT` names a CLI transcript (.jsonl).
+    @Test func parityTranscript() async throws {
+        guard let path = ProcessInfo.processInfo.environment["ATHENA_PARITY_TRANSCRIPT"] else { return }
+        let state = makeState()
+        state.claudeSessionInfo = ClaudeSessionInfo()
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let history = ClaudeSessionStore.history(fromTranscript: data, workspaceRoot: nil)
+        state.claudeTimeline = history.items
+        let size = CGSize(width: 500, height: Double(ProcessInfo.processInfo.environment["ATHENA_PARITY_HEIGHT"] ?? "1400") ?? 1400)
+        try await render(ClaudePanel().island(), state: state, name: "parity-transcript", size: size)
+        let empty = makeState()
+        try await render(ClaudePanel().island(), state: empty, name: "parity-onboarding", size: CGSize(width: 500, height: 900))
+        empty.claudeHideOnboarding = true
+        try await render(ClaudePanel().island(), state: empty, name: "parity-empty", size: CGSize(width: 500, height: 900))
+        empty.claudeFirstRunBypassed = true
+        try await render(ClaudePanel().island(), state: empty, name: "parity-empty-tip", size: CGSize(width: 500, height: 900))
     }
 
     @Test func wordSuggestionBar() async throws {

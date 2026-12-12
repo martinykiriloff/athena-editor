@@ -424,6 +424,10 @@ extension AppState {
         let attachments = fromComposer ? claudePendingAttachments : []
         let contexts = fromComposer ? claudePendingContexts : []
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
+        if !claudeFirstRunBypassed {
+            claudeFirstRunBypassed = true
+            persistSetting(true, for: "claudeFirstRunBypassed")
+        }
         if attachments.isEmpty, contexts.isEmpty, handleLocalClaudeCommand(trimmed) { return }
         let ideContext = fromComposer ? claudeIDEContextNote() : nil
         if fromComposer { recordClaudePromptForSuggestions(trimmed) }
