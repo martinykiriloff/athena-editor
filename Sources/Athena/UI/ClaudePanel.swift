@@ -36,19 +36,35 @@ struct ClaudePanel: View {
                 if let worktree = appState.claudeActiveConversation.workingDirectory {
                     ClaudeWorktreeBanner(directory: worktree)
                 }
-                if appState.claudeSessionManagerOpen {
-                    ClaudeSessionManager()
-                        .frame(maxHeight: .infinity, alignment: .top)
-                } else {
-                    if appState.claudeShowBookmarks {
-                        ClaudeBookmarksPane()
+                // As in the extension, the composer floats 16pt above the
+                // bottom, over the timeline's last 150pt fading to the
+                // background; the timeline scrolls under it.
+                VStack(spacing: 0) {
+                    if appState.claudeSessionManagerOpen {
+                        ClaudeSessionManager()
+                            .frame(maxHeight: .infinity, alignment: .top)
+                    } else {
+                        if appState.claudeShowBookmarks {
+                            ClaudeBookmarksPane()
+                        }
+                        timeline
                     }
-                    timeline
                 }
-                if appState.claudeSideQuestionOpen {
-                    ClaudeSideQuestionPane()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 0) {
+                        if appState.claudeSideQuestionOpen {
+                            ClaudeSideQuestionPane()
+                                .background(appState.claudeStyle.background)
+                        }
+                        composer
+                    }
+                    .background(alignment: .bottom) {
+                        LinearGradient(colors: [appState.claudeStyle.background.opacity(0), appState.claudeStyle.background],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: appState.sf(150))
+                            .allowsHitTesting(false)
+                    }
                 }
-                composer
             }
         }
         .sheet(isPresented: Binding(
@@ -276,55 +292,6 @@ struct ClaudePanel: View {
         }
         let model = info.model.isEmpty ? appState.claudeModel.name : info.model
         return "Connected · \(model) · \(URL(fileURLWithPath: info.cwd).lastPathComponent)"
-    }
-
-    private var modelMenu: some View {
-        ClaudePickerButton(
-            label: modelPillLabel,
-            header: "Model",
-            options: appState.claudeModels.map {
-                ClaudePickerOption(id: $0.id, title: $0.name, detail: $0.detail, icon: $0.icon)
-            },
-            selection: appState.claudeModel.id,
-            opensUpward: true,
-            help: "Model for this session",
-            openRequest: modelMenuRequest
-        ) { id in
-            appState.setClaudeModel(appState.claudeModels.first { $0.id == id } ?? .option(id: id))
-        }
-    }
-
-    /// "Opus 5.5 · High", "· Fast" when fast mode is on.
-    private var modelPillLabel: String {
-        var label = appState.claudeModel.name
-        if !appState.claudeEffortLevels.isEmpty, let level = appState.claudeEffortLevel {
-            label += " · " + ClaudeCommandMenu.effortName(level)
-        }
-        if appState.claudeSessionInfo?.fastModeState == "on" { label += " · Fast" }
-        return label
-    }
-
-    private var permissionModeMenu: some View {
-        let current = appState.claudePermissionMode
-        return ClaudePickerButton(
-            label: current.shortTitle,
-            icon: current.icon,
-            labelTint: current.isDangerous ? .orange : .secondary,
-            header: "Permissions",
-            options: (appState.claudeAvailablePermissionModes.contains(current)
-                      ? appState.claudeAvailablePermissionModes
-                      : [current] + appState.claudeAvailablePermissionModes).map {
-                ClaudePickerOption(
-                    id: $0, title: $0.title, detail: $0.detail, icon: $0.icon,
-                    tint: $0.isDangerous ? .orange : .accentColor
-                )
-            },
-            selection: current,
-            opensUpward: true,
-            help: "Permission mode — what Claude may do without asking (⇧⇥ cycles)"
-        ) { mode in
-            appState.setClaudePermissionMode(mode)
-        }
     }
 
     /// Past conversations for this workspace, read from the CLI's own
@@ -606,26 +573,49 @@ struct ClaudePanel: View {
 
     // MARK: Input card
 
-    /// One bordered box holding everything that shapes the next message —
-    /// context, text and session options — so it reads as a single control.
+    /// The extension's input box: chips, the text with the mic in its
+    /// corner, then the footer. Focused, its border and a soft 3pt ring take
+    /// the mode's colour (Claude orange in Manual).
     private var inputCard: some View {
-        let shape = RoundedRectangle(cornerRadius: appState.sf(8), style: .continuous)
+        let style = appState.claudeStyle
+        let shape = RoundedRectangle(cornerRadius: appState.sf(8))
+        let ring = style.modeColor(appState.claudePermissionMode) ?? ClaudeStyle.claudeOrange
 
         return VStack(alignment: .leading, spacing: 0) {
             contextBar
             inputField
-            composerToolbar
-        }
-        .background(shape.fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(
-            shape.strokeBorder(
-                inputFocused ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.14),
-                lineWidth: 1
+                .overlay(alignment: .topTrailing) {
+                    ClaudeMicButton()
+                        .padding(.top, appState.sf(5))
+                        .padding(.trailing, appState.sf(5))
+                }
+            ClaudeComposerFooter(
+                canSend: canSubmit,
+                modelMenuRequest: modelMenuRequest,
+                onCommandMenu: {
+                    inputText = inputText.hasPrefix("/") ? "" : "/"
+                    inputFocused = true
+                },
+                onAttachFile: presentAttachmentPicker,
+                onInsert: { text in
+                    inputText += (inputText.isEmpty || inputText.hasSuffix(" ") || inputText.hasSuffix("\n") ? "" : " ") + text
+                    inputFocused = true
+                },
+                onSend: submit
             )
-        )
-        .padding(.horizontal, appState.sf(10))
-        .padding(.top, appState.sf(6))
-        .padding(.bottom, appState.sf(10))
+        }
+        .background {
+            ZStack {
+                shape.fill(style.menuBackground)
+                shape.fill(style.inputBackground)
+            }
+        }
+        .overlay(shape.strokeBorder(inputFocused ? ring : style.inputBorder, lineWidth: 1))
+        .background(shape.stroke(ring.opacity(inputFocused ? 0.12 : 0), lineWidth: appState.sf(6)))
+        .shadow(color: .black.opacity(0.1), radius: appState.sf(1), y: appState.sf(1))
+        .frame(maxWidth: appState.sf(680))
+        .padding(.horizontal, appState.sf(16))
+        .padding(.bottom, appState.sf(16))
     }
 
     // MARK: Queue
@@ -702,10 +692,13 @@ struct ClaudePanel: View {
     // MARK: Input
 
     private var inputField: some View {
-        TextField(placeholder, text: $inputText, axis: .vertical)
+        // 13pt at a 1.5 line height: 19.5pt lines, 10pt padding, up to 200pt.
+        TextField("", text: $inputText, prompt: placeholderText, axis: .vertical)
             .textFieldStyle(.plain)
             .font(.system(size: appState.sf(13)))
-            .lineLimit(2...10)
+            .foregroundStyle(appState.claudeStyle.foreground)
+            .lineSpacing(appState.sf(3.5))
+            .lineLimit(1...9)
             .focused($inputFocused)
             .onChange(of: inputText) { _, _ in
                 selectedCompletionIndex = 0
@@ -742,14 +735,29 @@ struct ClaudePanel: View {
                 return handleReturn()
             }
             .onKeyPress(.escape) { handleEscape() }
-            .padding(.horizontal, appState.sf(10))
-            .padding(.top, appState.sf(9))
-            .padding(.bottom, appState.sf(4))
+            .padding(.leading, appState.sf(14))
+            .padding(.trailing, appState.sf(36))
+            .padding(.vertical, appState.sf(11.75))
     }
 
-    private var placeholder: String {
-        if let suggestion = shownPromptSuggestion { return suggestion }
-        return appState.claudeIsStreaming ? "Queue another message…" : "Ask Claude to explain, fix or build something…"
+    /// The extension's placeholder: the suggested next prompt (in italics),
+    /// else a queue hint while Claude works, else the first-run hint, else
+    /// the focus shortcut.
+    private var placeholderText: Text {
+        let suggestion = shownPromptSuggestion
+        let text: String
+        if let suggestion {
+            text = suggestion
+        } else if appState.claudeIsStreaming {
+            text = "Queue another message…"
+        } else if !appState.claudeFirstRunBypassed {
+            text = "Ask Claude to edit…"
+        } else {
+            text = "⌘ Esc to focus or unfocus Claude"
+        }
+        return Text(text)
+            .italic(suggestion != nil)
+            .foregroundStyle(appState.claudeStyle.placeholder)
     }
 
     /// The CLI's predicted next prompt, offered only in an empty composer
@@ -787,120 +795,10 @@ struct ClaudePanel: View {
         return .handled
     }
 
-    /// Attach, permission mode and model live beside the text they apply to;
-    /// Send is where the eye ends up after typing.
-    private var composerToolbar: some View {
-        HStack(spacing: appState.sf(4)) {
-            commandMenuButton
-            attachMenu
-            permissionModeMenu
-            modelMenu
-            thinkingToggle
-
-            Spacer(minLength: appState.sf(4))
-
-            if !appState.claudeAgentTasks.isEmpty {
-                ClaudeAgentPill()
-            }
-            if let usage = appState.claudeContextUsage {
-                ContextUsageRing(usage: usage)
-            }
-            ClaudeMicButton()
-            sendButton
-        }
-        .padding(.leading, appState.sf(4))
-        .padding(.trailing, appState.sf(6))
-        .padding(.bottom, appState.sf(6))
-    }
-
-    /// Opens the command menu, as typing "/" does.
-    private var commandMenuButton: some View {
-        Button {
-            inputText = inputText.hasPrefix("/") ? "" : "/"
-            inputFocused = true
-        } label: {
-            Text("/")
-                .font(.system(size: appState.sf(12), weight: .semibold, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: appState.sf(22), height: appState.sf(22))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Show command menu (/)")
-        .accessibilityLabel("Show command menu")
-    }
-
-    private var attachMenu: some View {
-        Menu {
-            Button("Attach files…") { presentAttachmentPicker() }
-            Button("Paste image from clipboard") {
-                if !appState.attachClaudeClipboardImage() {
-                    appState.appendClaudeNotice("There's no image on the clipboard.", level: .info)
-                }
-            }
-            if let ref = appState.focusedTabContextRef() {
-                Button("Add \(ref.fileName)") { appState.addClaudeContext(ref) }
-            }
-        } label: {
-            Image(systemName: "paperclip")
-                .font(.system(size: appState.sf(11)))
-                .foregroundStyle(.secondary)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: appState.sf(22), height: appState.sf(22))
-        .help("Attach files or an image (⌘V pastes a screenshot or copied files; drag & drop works too)")
-    }
-
-    private var thinkingToggle: some View {
-        let on = appState.claudeThinkingEnabled
-        return Button {
-            appState.setClaudeThinking(!on)
-        } label: {
-            Image(systemName: on ? "brain.fill" : "brain")
-                .font(.system(size: appState.sf(10.5)))
-                .foregroundStyle(on ? Color.accentColor : Color.secondary)
-                .frame(width: appState.sf(22), height: appState.sf(22))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(on ? "Thinking on — click to turn off" : "Thinking off — click to turn on")
-    }
-
-    private var sendButton: some View {
-        Button {
-            if appState.claudeIsStreaming && inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                appState.interruptClaude()
-            } else {
-                submit()
-            }
-        } label: {
-            Image(systemName: isStopButton ? "stop.fill" : "arrow.up")
-                .font(.system(size: appState.sf(isStopButton ? 9 : 11), weight: .bold))
-                .foregroundStyle(canSubmit || isStopButton ? Color.white : Color.secondary)
-                .frame(width: appState.sf(24), height: appState.sf(24))
-                .background(Circle().fill(sendButtonColor))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isStopButton && !canSubmit)
-        .help(isStopButton ? "Stop (Esc or ⌘.)" : "Send (↩)")
-    }
-
-    private var isStopButton: Bool {
-        appState.claudeIsStreaming && inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     private var canSubmit: Bool {
         !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !appState.claudePendingContexts.isEmpty
             || !appState.claudePendingAttachments.isEmpty
-    }
-
-    private var sendButtonColor: Color {
-        if isStopButton { return .red }
-        return canSubmit ? .accentColor : Color.secondary.opacity(0.18)
     }
 
     // MARK: - Completions
@@ -1673,51 +1571,6 @@ private struct AutoContextChip: View {
         guard let lines = ref.lineRange else { return ref.fileName }
         let count = lines.upperBound - lines.lowerBound + 1
         return "\(ref.fileName) · \(count) line\(count == 1 ? "" : "s") selected"
-    }
-}
-
-// MARK: - ContextUsageRing
-
-/// How full the context window is, from the CLI's own accounting.
-private struct ContextUsageRing: View {
-    @Environment(AppState.self) private var appState
-
-    let usage: ClaudeContextUsage
-
-    var body: some View {
-        HStack(spacing: appState.sf(3)) {
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: appState.sf(2))
-                Circle()
-                    .trim(from: 0, to: usage.fraction)
-                    .stroke(tint, style: StrokeStyle(lineWidth: appState.sf(2), lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            .frame(width: appState.sf(11), height: appState.sf(11))
-            Text("\(Int((usage.fraction * 100).rounded()))%")
-                .font(.system(size: appState.sf(9.5)).monospacedDigit())
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, appState.sf(4))
-        .contentShape(Rectangle())
-        .onTapGesture { appState.claudeInfoDialog = .context }
-        .help(tooltip)
-        .accessibilityLabel("Context \(Int((usage.fraction * 100).rounded())) percent used")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { appState.claudeInfoDialog = .context }
-    }
-
-    private var tint: Color {
-        usage.fraction > 0.85 ? .red : usage.fraction > 0.65 ? .orange : .secondary
-    }
-
-    private var tooltip: String {
-        let used = usage.categories.filter { $0.kind == "used" && $0.tokens > 0 }
-            .sorted { $0.tokens > $1.tokens }
-            .map { "\($0.name): \($0.tokens.formatted())" }
-        return (["Context: \(usage.totalTokens.formatted()) of \(usage.maxTokens.formatted()) tokens"] + used
-                + ["Click to see what fills it, or to compact now."])
-            .joined(separator: "\n")
     }
 }
 

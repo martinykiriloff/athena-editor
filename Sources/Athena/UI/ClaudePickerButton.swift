@@ -24,6 +24,10 @@ struct ClaudeDropdownPresentation {
     let width: CGFloat
     /// Opens above the trigger — for triggers near the bottom of the panel.
     let opensUpward: Bool
+    /// Left-aligned with the trigger, as the extension's Add menu is.
+    var alignsLeading: Bool = false
+    /// The gap between trigger and card: 4, or the extension's 8.
+    var gap: CGFloat = 4
     let content: AnyView
     let dismiss: () -> Void
 }
@@ -37,6 +41,20 @@ struct ClaudeDropdownPreferenceKey: PreferenceKey {
 }
 
 extension View {
+    /// Shows `content` as a card above this view while `isPresented`, drawn
+    /// by the panel's `claudeDropdownHost` so nothing covers it; a click
+    /// outside closes it. The extension's footer menus open this way.
+    func claudePopup<Content: View>(isPresented: Binding<Bool>, width: CGFloat, alignsLeading: Bool = false,
+                                    @ViewBuilder content: @escaping () -> Content) -> some View {
+        anchorPreference(key: ClaudeDropdownPreferenceKey.self, value: .bounds) { anchor in
+            guard isPresented.wrappedValue else { return [] }
+            return [ClaudeDropdownPresentation(
+                anchor: anchor, width: width, opensUpward: true, alignsLeading: alignsLeading, gap: 8,
+                content: AnyView(content()), dismiss: { isPresented.wrappedValue = false }
+            )]
+        }
+    }
+
     /// Draws any `ClaudePickerButton` dropdown opened inside this view.
     func claudeDropdownHost() -> some View {
         modifier(ClaudeDropdownHost())
@@ -50,14 +68,16 @@ private struct ClaudeDropdownHost: ViewModifier {
                 GeometryReader { proxy in
                     let trigger = proxy[presentation.anchor]
                     let margin: CGFloat = 8
-                    // Right-align under the trigger, clamped inside the panel.
-                    let x = min(max(trigger.maxX - presentation.width, margin),
+                    // Right-align under the trigger (or left-align), clamped
+                    // inside the panel.
+                    let preferred = presentation.alignsLeading ? trigger.minX : trigger.maxX - presentation.width
+                    let x = min(max(preferred, margin),
                                 max(proxy.size.width - presentation.width - margin, margin))
 
                     // Upward cards are bottom-aligned to the panel, then
                     // lifted so their bottom edge sits just above the trigger.
                     let upward = presentation.opensUpward
-                    let y = upward ? -(proxy.size.height - trigger.minY + 4) : trigger.maxY + 4
+                    let y = upward ? -(proxy.size.height - trigger.minY + presentation.gap) : trigger.maxY + presentation.gap
 
                     ZStack(alignment: upward ? .bottomLeading : .topLeading) {
                         Color.clear
@@ -99,6 +119,8 @@ struct ClaudePickerButton<ID: Hashable>: View {
     let help: String
     /// Bump to open the picker from elsewhere (the command menu).
     var openRequest: Int = 0
+    /// Draws the trigger in place of the pill (the composer's model pill).
+    var customTrigger: ((_ isOpen: Bool) -> AnyView)? = nil
     let onSelect: (ID) -> Void
 
     @State private var isPresented = false
@@ -133,7 +155,9 @@ struct ClaudePickerButton<ID: Hashable>: View {
 
     @ViewBuilder
     private var trigger: some View {
-        if let label {
+        if let customTrigger {
+            customTrigger(isPresented)
+        } else if let label {
             HStack(spacing: appState.sf(4)) {
                 if let icon {
                     Image(systemName: icon)

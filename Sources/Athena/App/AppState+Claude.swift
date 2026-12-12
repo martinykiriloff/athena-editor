@@ -238,6 +238,16 @@ extension AppState {
         claudeModels.first { $0.id == claudeModel.id }
     }
 
+    /// The model pill's name: for Default, the model the CLI is serving
+    /// ("Sonnet 5.5"), as the extension shows it; otherwise the choice's name.
+    var claudeModelPillName: String {
+        if claudeModel.alias == nil, let served = claudeSessionInfo?.model,
+           let name = ClaudeModelOption.friendlyName(forModelId: served) {
+            return name
+        }
+        return claudeModel.name
+    }
+
     /// The effort levels the current model takes; empty when it takes none.
     var claudeEffortLevels: [String] { claudeCurrentModel?.effortLevels ?? [] }
 

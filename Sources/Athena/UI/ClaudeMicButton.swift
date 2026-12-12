@@ -15,13 +15,34 @@ struct ClaudeMicButton: View {
     @State private var pressedAt: ContinuousClock.Instant?
     @State private var pressing = false
 
+    @State private var isHovered = false
+    /// The tooltip shows after hovering 0.4 s, as the extension's does.
+    @State private var showsTip = false
+
     var body: some View {
         let recording = appState.claudeDictationActive
-        Image(systemName: recording ? "mic.fill" : "mic")
-            .font(.system(size: appState.sf(11)))
-            .foregroundStyle(recording ? Color.red : Color.secondary)
-            .frame(width: appState.sf(22), height: appState.sf(22))
+        let style = appState.claudeStyle
+        // `--app-recording-foreground` (charts.blue).
+        let blue = Color(hex: 0x3B82F6)
+        ClaudeIconView(icon: .mic, size: appState.sf(16))
+            .foregroundStyle(recording ? Color.white : isHovered ? style.foreground : style.secondaryForeground)
+            .frame(width: appState.sf(26), height: appState.sf(26))
+            .background(recording ? blue : isHovered ? style.hoverBackground : .clear,
+                        in: RoundedRectangle(cornerRadius: appState.sf(5)))
             .contentShape(Rectangle())
+            .onHover { hovering in
+                isHovered = hovering
+                if !hovering { showsTip = false; return }
+                let clock = ContinuousClock()
+                let deadline = clock.now.advanced(by: .milliseconds(400))
+                Task { @MainActor in
+                    try? await clock.sleep(until: deadline)
+                    if isHovered { showsTip = true }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showsTip && !pressing { tip }
+            }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
@@ -44,9 +65,38 @@ struct ClaudeMicButton: View {
                         pressing = false
                     }
             )
-            .help(recording ? "Stop recording (⌘D)" : "Voice dictation: tap or hold to record (⌘D)")
             .accessibilityLabel(recording ? "Stop recording" : "Voice dictation")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { appState.toggleClaudeDictation() }
+    }
+
+    /// "Tap or hold to record ⌘D" above the button.
+    private var tip: some View {
+        let style = appState.claudeStyle
+        let shape = RoundedRectangle(cornerRadius: appState.sf(6))
+        let gap = appState.sf(6), inset = appState.sf(4)
+        return HStack(spacing: appState.sf(6)) {
+            if appState.claudeDictationActive {
+                Text("Stop recording")
+            } else {
+                Text("Tap or hold to record")
+                Text("⌘D")
+                    .font(.system(size: appState.sf(9.945), design: .monospaced))
+                    .padding(.horizontal, appState.sf(4))
+                    .padding(.vertical, appState.sf(1))
+                    .background(style.hoverBackground, in: RoundedRectangle(cornerRadius: appState.sf(4)))
+            }
+        }
+        .font(.system(size: appState.sf(ClaudeStyle.smallFontSize)))
+        .foregroundStyle(style.foreground)
+        .fixedSize()
+        .padding(.horizontal, appState.sf(8))
+        .padding(.vertical, appState.sf(4))
+        .background(style.menuBackground, in: shape)
+        .overlay(shape.strokeBorder(style.menuBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.15), radius: appState.sf(3), y: appState.sf(2))
+        .alignmentGuide(.top) { $0[.bottom] + gap }
+        .alignmentGuide(.trailing) { $0[.trailing] - inset }
+        .allowsHitTesting(false)
     }
 }

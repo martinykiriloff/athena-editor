@@ -149,3 +149,18 @@ struct ClaudePromptCacheTests {
         #expect(ClaudePromptCacheWindow(nil, now: .now) == .unknown)
     }
 }
+
+// MARK: - Model pill names
+
+@Suite("Claude model pill names")
+struct ClaudeModelPillNameTests {
+    @Test func servedModelIdsReadAsTheExtensionNamesThem() {
+        #expect(ClaudeModelOption.friendlyName(forModelId: "claude-sonnet-5-5") == "Sonnet 5.5")
+        #expect(ClaudeModelOption.friendlyName(forModelId: "claude-opus-5-5[1m]") == "Opus 5.5 (1M)")
+        #expect(ClaudeModelOption.friendlyName(forModelId: "claude-haiku-4-5-20251001") == "Haiku 4.5")
+        #expect(ClaudeModelOption.friendlyName(forModelId: "us.anthropic.claude-fable-5-2") == "Fable 5.2")
+        #expect(ClaudeModelOption.friendlyName(forModelId: "claude-opus-4-20250514") == "Opus 4")
+        #expect(ClaudeModelOption.friendlyName(forModelId: "claude-3-5-sonnet-20241022") == nil)
+        #expect(ClaudeModelOption.friendlyName(forModelId: "gpt-4") == nil)
+    }
+}

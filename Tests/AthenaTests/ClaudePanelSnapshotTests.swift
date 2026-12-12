@@ -400,6 +400,11 @@ struct ClaudePanelSnapshotTests {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         let history = ClaudeSessionStore.history(fromTranscript: data, workspaceRoot: nil)
         state.claudeTimeline = history.items
+        state.claudePromptCache = history.promptCache
+        if let note = ClaudePromptCacheWindow(history.promptCache, now: Date()).resumeNote {
+            state.claudeTimeline.append(.init(id: UUID().uuidString, kind: .notice(text: note, level: .info)))
+        }
+        state.claudeSessionInfo?.model = "claude-sonnet-5-5"
         let size = CGSize(width: 500, height: Double(ProcessInfo.processInfo.environment["ATHENA_PARITY_HEIGHT"] ?? "1400") ?? 1400)
         try await render(ClaudePanel().island(), state: state, name: "parity-transcript", size: size)
         let empty = makeState()

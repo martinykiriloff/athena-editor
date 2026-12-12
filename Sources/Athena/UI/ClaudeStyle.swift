@@ -53,6 +53,38 @@ struct ClaudeStyle {
 
     /// `--app-error-foreground` (errorForeground) — #F85149 / #E51400.
     var errorForeground: Color { isDark ? Color(hex: 0xF85149) : Color(hex: 0xE51400) }
+    /// `--app-on-error-foreground`: white on both themes' error red.
+    var onErrorForeground: Color { .white }
+    /// `--app-button-background`, also `--app-plan-mode-color` and focusBorder.
+    var buttonBackground: Color { isDark ? Color(hex: 0x0078D4) : Color(hex: 0x005FB8) }
+    /// `--app-button-foreground`.
+    var buttonForeground: Color { .white }
+    /// `--app-menu-background`, also `--app-input-secondary-background`.
+    var menuBackground: Color { isDark ? Color(hex: 0x1F1F1F) : Color.white }
+    /// `--app-menu-border`.
+    var menuBorder: Color { isDark ? Color(hex: 0x454545) : Color(hex: 0xCECECE) }
+    /// `--app-list-active-background` (VS Code's default selection colour).
+    var listActiveBackground: Color { isDark ? Color(hex: 0x04395E) : Color(hex: 0x0060C0) }
+    /// `--app-list-active-foreground`.
+    var listActiveForeground: Color { .white }
+    /// `--app-list-hover-background`.
+    var listHoverBackground: Color { isDark ? Color(hex: 0x2A2D2E) : Color(hex: 0xE8E8E8) }
+    /// `--app-pill-hover-background`.
+    var pillHoverBackground: Color { foreground.opacity(0.18) }
+    /// `--app-effort-fill-color` (inputOption.activeBorder).
+    var effortFill: Color { isDark ? Color(hex: 0x2488DB) : Color(hex: 0x005FB8) }
+    /// `--app-code-background`.
+    var codeBackground: Color { isDark ? Color(hex: 0x2B2B2B) : Color(hex: 0x7F7F7F, opacity: 0.15) }
+
+    /// The composer's focus ring and send button colour for a mode.
+    func modeColor(_ mode: ClaudePermissionMode) -> Color? {
+        switch mode {
+        case .acceptEdits:             return foreground
+        case .plan:                    return buttonBackground
+        case .bypassPermissions, .auto: return errorForeground
+        case .normal, .dontAsk:        return nil
+        }
+    }
 
     // MARK: - Fonts
 

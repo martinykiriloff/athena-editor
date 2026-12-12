@@ -250,6 +250,31 @@ struct ClaudeModelOption: Identifiable, Sendable, Equatable, Codable {
     var supportsFastMode: Bool? = nil
     var supportsAutoMode: Bool? = nil
 
+    /// "Sonnet 5.5" for a model id such as `claude-sonnet-5-5`, as the
+    /// extension names the model it was served: family and version, " Fast"
+    /// and " (1M)" when they apply; nil for ids it can't read (legacy
+    /// version-first ids, unknown families, unknown suffixes).
+    static func friendlyName(forModelId id: String) -> String? {
+        var text = id.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !text.isEmpty, !text.contains(" ") else { return nil }
+        let oneMillion = text.hasSuffix("[1m]")
+        if let bracket = text.range(of: #"\[[12]m\]$"#, options: .regularExpression) { text.removeSubrange(bracket) }
+        if let slash = text.lastIndex(of: "/") { text = String(text[text.index(after: slash)...]) }
+        if let match = text.range(of: #"^(?:[a-z-]+\.)?anthropic\."#, options: .regularExpression) {
+            text.removeSubrange(match)
+        }
+        let pattern = #"^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?((?:-fast)?(?:-latest)?(?:-v\d{1,3}@\d{8}|[-@]\d{8})?)$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        func group(_ index: Int) -> String? {
+            Range(match.range(at: index), in: text).map { String(text[$0]) }
+        }
+        guard let family = group(1), let major = group(2) else { return nil }
+        let version = group(3).map { "\(major).\($0)" } ?? major
+        let fast = group(4)?.contains("-fast") == true
+        return "\(family.prefix(1).uppercased())\(family.dropFirst()) \(version)\(fast ? " Fast" : "")\(oneMillion ? " (1M)" : "")"
+    }
+
     /// The CLI's models, its "default" as Athena's Default.
     static func list(fromInitialize payload: JSONValue) -> [ClaudeModelOption] {
         (payload["models"]?.arrayValue ?? []).compactMap { model in
