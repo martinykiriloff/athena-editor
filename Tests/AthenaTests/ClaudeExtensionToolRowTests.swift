@@ -164,3 +164,34 @@ struct ClaudeModelPillNameTests {
         #expect(ClaudeModelOption.friendlyName(forModelId: "gpt-4") == nil)
     }
 }
+
+// MARK: - Transcript titles
+
+@Suite("Claude transcript titles")
+struct ClaudeTranscriptTitleTests {
+    private func history(_ lines: [String]) -> ClaudeSessionStore.History {
+        ClaudeSessionStore.history(fromTranscript: Data(lines.joined(separator: "\n").utf8), workspaceRoot: nil)
+    }
+
+    private let turn = [
+        #"{"parentUuid":null,"type":"user","message":{"role":"user","content":"Add subtract"},"uuid":"u1","timestamp":"2026-11-02T20:00:00.000Z"}"#,
+        #"{"parentUuid":"u1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]},"uuid":"a1","timestamp":"2026-11-02T20:00:05.000Z"}"#,
+    ]
+
+    /// The latest generated title wins; the user's own beats it.
+    @Test func theCLIsTitlesNameTheConversation() {
+        let generated = history(turn + [
+            #"{"type":"ai-title","aiTitle":"Add subtract","sessionId":"s"}"#,
+            #"{"type":"ai-title","aiTitle":"Add subtract and multiply","sessionId":"s"}"#,
+        ])
+        #expect(generated.title.best == "Add subtract and multiply")
+        #expect(generated.title.custom == nil)
+
+        let renamed = history(turn + [
+            #"{"type":"custom-title","customTitle":"Math helpers","sessionId":"s"}"#,
+            #"{"type":"ai-title","aiTitle":"Add subtract and multiply","sessionId":"s"}"#,
+        ])
+        #expect(renamed.title.best == "Math helpers")
+        #expect(history(turn).title.best == nil)
+    }
+}

@@ -408,6 +408,14 @@ extension AppState {
             if self.claudeLastSessionId == nil { self.claudeLastSessionId = session.id }
             self.reloadClaudeBookmarks()
             if self.claudePromptCache == nil { self.claudePromptCache = history.promptCache }
+            // The CLI's title for it, as the extension's header shows.
+            if self.claudeTarget.customTitle == nil {
+                if let custom = history.title.custom {
+                    self.claudeTarget.customTitle = custom
+                } else if let generated = history.title.generated {
+                    self.claudeTarget.generatedTitle = generated
+                }
+            }
             if history.items.isEmpty {
                 restored.append(.init(
                     id: UUID().uuidString,

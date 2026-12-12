@@ -84,6 +84,29 @@ actor ClaudeSessionStore {
         /// The prompt cache as the transcript left it, for the footer's
         /// clock and the resume note.
         var promptCache: ClaudePromptCacheRecord? = nil
+        /// The CLI's title for the conversation: the user's own
+        /// (`custom-title`), else the generated one (`ai-title`).
+        var title: TranscriptTitle = TranscriptTitle()
+    }
+
+    /// The titles a transcript records; the last of each kind wins.
+    struct TranscriptTitle: Sendable, Equatable {
+        var custom: String?
+        var generated: String?
+
+        var best: String? { custom ?? generated }
+
+        /// Notes a `custom-title` or `ai-title` line; other lines are ignored.
+        mutating func read(_ line: Data.SubSequence) {
+            let isCustom = line.range(of: Data(#""type":"custom-title""#.utf8)) != nil
+            guard isCustom || line.range(of: Data(#""type":"ai-title""#.utf8)) != nil,
+                  let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any]
+            else { return }
+            let value = ((isCustom ? object["customTitle"] : object["aiTitle"]) as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let value, !value.isEmpty else { return }
+            if isCustom { custom = value } else { generated = value }
+        }
     }
 
     /// Reads the transcript for `sessionId` and rebuilds its timeline. In the
@@ -128,7 +151,9 @@ actor ClaudeSessionStore {
         var parentOf: [String: String] = [:]
         var messages: [Entry] = []
 
+        var title = TranscriptTitle()
         for line in data.split(separator: 0x0A, omittingEmptySubsequences: true) {
+            title.read(line)
             // Only conversation and attachment lines take part in the chain;
             // the request blobs are most of the file and are skipped unread.
             guard Self.mayLink(line),
@@ -144,7 +169,7 @@ actor ClaudeSessionStore {
             else { continue }
             messages.append(Entry(uuid: uuid, type: type, object: object))
         }
-        guard let last = messages.last else { return History(items: [], omitted: 0) }
+        guard let last = messages.last else { return History(items: [], omitted: 0, title: title) }
 
         var chain = Set<String>()
         var cursor: String? = last.uuid
@@ -173,7 +198,7 @@ actor ClaudeSessionStore {
         let omitted = max(0, items.count - limit)
         if omitted > 0 { items.removeFirst(omitted) }
         return History(items: items, omitted: omitted, lastAssistantUuid: builder.lastAssistantUuid,
-                       promptCache: builder.promptCache)
+                       promptCache: builder.promptCache, title: title)
     }
 
     /// Cheap byte check before decoding: does the line declare one of the
@@ -245,7 +270,16 @@ actor ClaudeSessionStore {
         }
 
         guard let cwd else { return nil }
-        return (cwd, title ?? "")
+        // The CLI's titles are written as the conversation goes on: the
+        // file's last 256 KB holds the latest.
+        var recorded = TranscriptTitle()
+        if let size = try? handle.seekToEnd() {
+            try? handle.seek(toOffset: size > 256 * 1024 ? size - 256 * 1024 : 0)
+            if let tail = try? handle.readToEnd() {
+                for line in tail.split(separator: 0x0A, omittingEmptySubsequences: true) { recorded.read(line) }
+            }
+        }
+        return (cwd, recorded.best ?? title ?? "")
     }
 
     /// The text of a user turn, skipping the tool results and meta entries
