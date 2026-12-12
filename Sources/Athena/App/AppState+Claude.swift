@@ -1416,3 +1416,19 @@ extension AppState {
         }
     }
 }
+
+// MARK: - Tool output
+
+extension AppState {
+    /// The extension's `fileOpener.openContent`: a tool's full input or
+    /// output in a new editor tab, for text too long for its timeline box.
+    func openClaudeContent(_ text: String, title: String) {
+        var tab = TabModel(title: title)
+        tab.content = text
+        let side = focusedGroup
+        var groupTabs = tabs(in: side)
+        groupTabs.append(tab)
+        setTabs(groupTabs, in: side)
+        setActiveTabId(tab.id, in: side)
+    }
+}

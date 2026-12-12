@@ -35,7 +35,6 @@ struct ClaudeSideQuestionPane: View {
                                     .textSelection(.enabled)
                                 if let answer = exchange.answer {
                                     AssistantTextRow(text: answer, isStreaming: false)
-                                        .padding(.horizontal, -appState.sf(12))
                                 } else if let error = exchange.error {
                                     Text(error).font(.system(size: appState.sf(11))).foregroundStyle(.red)
                                 } else {

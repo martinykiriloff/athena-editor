@@ -343,19 +343,36 @@ struct ClaudePanel: View {
     private var scrollingTimeline: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                // `.messagesContainer.stickyMode`: 20px sides, 40px below;
+                // each prompt sticks at the top while its turn scrolls.
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Color.clear.frame(height: appState.sf(20))
                     if appState.claudeTimeline.isEmpty && appState.claudeIsLoadingHistory {
                         historyLoadingRow
                     } else if appState.claudeFocusView {
                         focusTimeline
                     } else {
                         let dayLines = appState.claudeDayLines
-                        ForEach(appState.claudeTimeline) { item in
-                            VStack(alignment: .leading, spacing: 0) {
-                                if let line = dayLines[item.id] { ClaudeDayLine(text: line) }
-                                row(for: item)
+                        let rail = ClaudeTimelineTurns.railPositions(appState.claudeTimeline)
+                        ForEach(ClaudeTimelineTurns.turns(appState.claudeTimeline)) { turn in
+                            if let user = turn.user, let line = dayLines[user.id] {
+                                ClaudeDayLine(text: line)
                             }
-                            .id(item.id)
+                            Section {
+                                ForEach(Array(turn.items.enumerated()), id: \.element.id) { index, item in
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        if let line = dayLines[item.id] { ClaudeDayLine(text: line) }
+                                        row(for: item, rail: rail[item.id],
+                                            firstInTurn: turn.user == nil && index == 0)
+                                    }
+                                    .id(item.id)
+                                }
+                            } header: {
+                                if let user = turn.user {
+                                    row(for: user, rail: nil, firstInTurn: false)
+                                        .id(user.id)
+                                }
+                            }
                         }
                     }
                     if appState.claudeIsStreaming {
@@ -363,7 +380,8 @@ struct ClaudePanel: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(.vertical, appState.sf(8))
+                .padding(.horizontal, appState.sf(ClaudeStyle.sidePadding))
+                .padding(.bottom, appState.sf(40))
             }
             .onChange(of: appState.claudeTimeline.count) { _, _ in
                 // A sent prompt leaves the view where it was when
@@ -388,23 +406,39 @@ struct ClaudePanel: View {
     private var focusTimeline: some View {
         let byId = Dictionary(appState.claudeTimeline.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let dayLines = appState.claudeDayLines
-        ForEach(appState.claudeFocusEntries) { entry in
+        let entries = appState.claudeFocusEntries
+        // Folds and Claude's rows share the rail.
+        let onRail: (ClaudeFocusEntry) -> Bool = { entry in
+            switch entry {
+            case .fold: return true
+            case .item(let id): return byId[id].map(ClaudeTimelineTurns.isOnRail) ?? false
+            }
+        }
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            let position = ClaudeTimelineTurns.RailPosition(
+                isFirst: index == 0 || !onRail(entries[index - 1]),
+                isLast: index == entries.count - 1 || !onRail(entries[index + 1]))
             switch entry {
             case .item(let id):
-                if let item = byId[id] {
+                if let item = byId[id], ClaudeTimelineTurns.isShown(item) {
                     VStack(alignment: .leading, spacing: 0) {
                         if let line = dayLines[id] { ClaudeDayLine(text: line) }
-                        row(for: item)
+                        row(for: item, rail: ClaudeTimelineTurns.isOnRail(item) ? position : nil, firstInTurn: false)
                     }
                     .id(id)
                 }
             case .fold(let fold):
                 let open = appState.claudeExpandedFolds.contains(fold.key)
+                let rail = ClaudeTimelineTurns.railPositions(fold.itemIds.compactMap { byId[$0] })
                 VStack(alignment: .leading, spacing: 0) {
                     ClaudeFoldRow(fold: fold, isExpanded: open)
+                        .claudeRail(fold.state == .progress ? .progress : fold.state == .failure ? .failure : .success,
+                                    position)
                     if open {
                         ForEach(fold.itemIds, id: \.self) { id in
-                            if let item = byId[id] { row(for: item).id(id) }
+                            if let item = byId[id], ClaudeTimelineTurns.isShown(item) {
+                                row(for: item, rail: rail[id], firstInTurn: false).id(id)
+                            }
                         }
                         ClaudeFoldEndRow(fold: fold)
                     }
@@ -415,50 +449,57 @@ struct ClaudePanel: View {
     }
 
     @ViewBuilder
-    private func row(for item: ClaudeTimelineItem) -> some View {
+    private func row(for item: ClaudeTimelineItem, rail: ClaudeTimelineTurns.RailPosition?, firstInTurn: Bool) -> some View {
+        let railPosition = rail ?? .init(isFirst: true, isLast: true)
+        let top: CGFloat = firstInTurn ? 0 : 8
         switch item.kind {
         case .user(let text, let attachments, let contexts):
             UserTurnRow(item: item, text: text, attachments: attachments, contexts: contexts)
 
         case .assistant(let text, let isStreaming):
-            ClaudeReplyRow(item: item, text: text, isStreaming: isStreaming)
+            ClaudeReplyRow(item: item, text: text, isStreaming: isStreaming, rail: railPosition, top: top)
 
         case .thinking(let text, let isStreaming):
             ClaudeThinkingRow(text: text, isStreaming: isStreaming, thinkingMillis: item.thinkingMillis)
+                .claudeRail(ClaudeTimelineTurns.dot(for: item), railPosition, top: top)
 
         case .tool(let call):
             ClaudeToolRow(call: call) { path in
                 Task { await appState.openFile(URL(fileURLWithPath: path)) }
             }
+            .claudeRail(ClaudeTimelineTurns.dot(for: item), railPosition, top: top)
 
         case .permission(let request):
-            if let questions = request.questions {
-                ClaudeQuestionCard(questions: questions) { answers in
-                    appState.resolveClaudePermission(
-                        request,
-                        decision: answers.map { .allowEdited(input: ClaudeQuestion.answeredInput(request.input, answers: $0)) }
-                            ?? .deny(message: "The user skipped these questions. Continue without the answers.")
+            Group {
+                if let questions = request.questions {
+                    ClaudeQuestionCard(questions: questions) { answers in
+                        appState.resolveClaudePermission(
+                            request,
+                            decision: answers.map { .allowEdited(input: ClaudeQuestion.answeredInput(request.input, answers: $0)) }
+                                ?? .deny(message: "The user skipped these questions. Continue without the answers.")
+                        )
+                    }
+                } else if let plan = request.plan {
+                    ClaudePlanCard(plan: plan) { decision in
+                        appState.resolveClaudePlan(request, decision: decision)
+                    }
+                } else {
+                    ClaudePermissionCard(
+                        request: request,
+                        onDecision: { decision in appState.resolveClaudePermission(request, decision: decision) },
+                        onReview: request.previewCall.isMutating
+                            ? { appState.openClaudeEditReview(for: request) }
+                            : nil
                     )
                 }
-            } else if let plan = request.plan {
-                ClaudePlanCard(plan: plan) { decision in
-                    appState.resolveClaudePlan(request, decision: decision)
-                }
-            } else {
-                ClaudePermissionCard(
-                    request: request,
-                    onDecision: { decision in appState.resolveClaudePermission(request, decision: decision) },
-                    onReview: request.previewCall.isMutating
-                        ? { appState.openClaudeEditReview(for: request) }
-                        : nil
-                )
             }
+            .padding(.horizontal, -appState.sf(10))
 
         case .notice(let text, let level):
             ClaudeNoticeRow(text: text, level: level)
 
-        case .summary(let result):
-            ClaudeTurnSummaryRow(result: result)
+        case .summary:
+            EmptyView()
 
         case .compaction(let trigger, let freed, let summary):
             ClaudeCompactionRow(trigger: trigger, freedTokens: freed, summary: summary)
@@ -1149,17 +1190,31 @@ private struct UserTurnRow: View {
     let contexts: [ClaudeContextRef]
 
     @State private var isHovered = false
+    @State private var menuOpen = false
 
+    /// `.turnHeader.stickyHeader`: 14px above, 12 below, the panel's
+    /// background fading out over its last 12px as rows scroll under it.
     var body: some View {
-        bubble
-            .overlay(alignment: .topTrailing) {
-                if isHovered && canUseCheckpoints {
-                    checkpointMenu
-                        .padding(.top, appState.sf(6))
-                        .padding(.trailing, appState.sf(16))
-                }
+        let style = appState.claudeStyle
+        VStack(alignment: .trailing, spacing: 0) {
+            if appState.claudeShowMessageTimestamps, let date = item.timestamp {
+                ClaudeMessageStamp(date: date)
+                    .padding(.bottom, appState.sf(2))
             }
-            .onHover { isHovered = $0 }
+            bubble(style: style)
+        }
+        .padding(.top, appState.sf(14))
+        .padding(.bottom, appState.sf(12))
+        .background {
+            GeometryReader { geometry in
+                let fade = min(1, appState.sf(12) / max(geometry.size.height, 1))
+                LinearGradient(stops: [.init(color: style.background, location: 0),
+                                       .init(color: style.background, location: 1 - fade),
+                                       .init(color: style.background.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .zIndex(menuOpen ? 3 : 2)
     }
 
     private var canUseCheckpoints: Bool {
@@ -1167,49 +1222,11 @@ private struct UserTurnRow: View {
             && (item.messageUuid != nil || appState.claudeTimeline.first?.id == item.id)
     }
 
-    private var checkpointMenu: some View {
-        Menu {
-            Button {
-                let itemId = item.id
-                Task { await appState.forkClaudeConversation(from: itemId, rewindingCode: false) }
-            } label: {
-                Label("Fork conversation from here", systemImage: "arrow.triangle.branch")
-            }
-            .help("Start a new branch from this message, keeping all code changes")
-
-            Button {
-                confirmRewind(forks: false)
-            } label: {
-                Label("Rewind code to here", systemImage: "arrow.uturn.backward")
-            }
-            .disabled(item.messageUuid == nil)
-
-            Button {
-                confirmRewind(forks: true)
-            } label: {
-                Label("Fork conversation and rewind code", systemImage: "arrow.uturn.backward.circle")
-            }
-            .disabled(item.messageUuid == nil)
-        } label: {
-            Image(systemName: "arrow.uturn.backward")
-                .font(.system(size: appState.sf(10), weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Rewind or fork from this message")
-    }
-
-    /// The extension's rewind dialog: a dry run of what would change first.
-    private func confirmRewind(forks: Bool) {
-        appState.claudeRewindRequest = ClaudeRewindRequest(itemId: item.id, mode: forks ? .forkAndRewind : .rewindCode)
-    }
-
     // MARK: Bubble
 
-    private var bubble: some View {
-        VStack(alignment: .leading, spacing: appState.sf(5)) {
+    /// `.userMessage`: the input's colours, a 1px border, 6px corners.
+    private func bubble(style: ClaudeStyle) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             if !contexts.isEmpty || !attachments.isEmpty {
                 HStack(spacing: appState.sf(4)) {
                     ForEach(contexts) { ref in
@@ -1220,6 +1237,7 @@ private struct UserTurnRow: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .padding(.bottom, appState.sf(6))
             }
 
             if !text.isEmpty {
@@ -1227,34 +1245,117 @@ private struct UserTurnRow: View {
                 // from a prompt into the answer and on.
                 ClaudeMessageTextView(
                     markdown: text,
-                    style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
+                    style: ClaudeRichText.Style(fontSize: appState.sf(ClaudeStyle.fontSize), theme: appState.currentTheme,
+                                                monoFamily: appState.editorFontFamily),
                     isPlain: true,
                     transcript: (appState.claudeTranscriptSelection, item.id)
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if appState.claudeShowMessageTimestamps, let date = item.timestamp {
-                ClaudeMessageStamp(date: date)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.vertical, appState.sf(4))
+        .padding(.horizontal, appState.sf(6))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(style.inputBackground, in: RoundedRectangle(cornerRadius: appState.sf(6)))
+        .overlay(RoundedRectangle(cornerRadius: appState.sf(6)).strokeBorder(style.inputBorder, lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            if canUseCheckpoints { messageActions(style: style) }
+        }
+        .onHover { isHovered = $0 }
+    }
+
+    // MARK: Message actions
+
+    /// The round "Message actions" button on the box's corner, and its menu.
+    private func messageActions(style: ClaudeStyle) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button { menuOpen.toggle() } label: {
+                ClaudeIconView(icon: .messageActions, size: appState.sf(12.6))
+                    .foregroundStyle(style.secondaryForeground)
+                    .frame(width: appState.sf(20), height: appState.sf(20))
+                    .background(Circle().fill(style.secondaryBackground.opacity(1)).background(Circle().fill(style.background)))
+                    .overlay(Circle().strokeBorder(style.secondaryForeground, lineWidth: 0.5))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(menuOpen ? 1 : isHovered ? 0.7 : 0)
+            .help("Message actions")
+            .accessibilityLabel("Message actions")
+
+            if menuOpen {
+                VStack(alignment: .leading, spacing: 0) {
+                    option("Fork conversation from here") {
+                        let itemId = item.id
+                        Task { await appState.forkClaudeConversation(from: itemId, rewindingCode: false) }
+                    }
+                    if item.messageUuid != nil {
+                        Rectangle().fill(style.border).frame(height: 1)
+                        option("Rewind code to here") { confirmRewind(forks: false) }
+                        Rectangle().fill(style.border).frame(height: 1)
+                        option("Fork conversation and rewind code") { confirmRewind(forks: true) }
+                    }
+                }
+                .frame(minWidth: appState.sf(200))
+                .fixedSize()
+                .background(style.background, in: RoundedRectangle(cornerRadius: appState.sf(8)))
+                .overlay(RoundedRectangle(cornerRadius: appState.sf(8)).strokeBorder(style.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: appState.sf(8)))
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                .offset(y: appState.sf(24))
             }
         }
-        .padding(.horizontal, appState.sf(10))
-        .padding(.vertical, appState.sf(8))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: appState.sf(8)))
-        .padding(.horizontal, appState.sf(10))
-        .padding(.vertical, appState.sf(4))
+        .offset(x: appState.sf(10), y: -appState.sf(10))
+    }
+
+    private func option(_ title: String, perform: @escaping () -> Void) -> some View {
+        ClaudeMenuOption(title: title) {
+            menuOpen = false
+            perform()
+        }
+    }
+
+    /// The extension's rewind dialog: a dry run of what would change first.
+    private func confirmRewind(forks: Bool) {
+        appState.claudeRewindRequest = ClaudeRewindRequest(itemId: item.id, mode: forks ? .forkAndRewind : .rewindCode)
     }
 
     private func tag(_ label: String, icon: String) -> some View {
         HStack(spacing: appState.sf(3)) {
-            Image(systemName: icon).font(.system(size: appState.sf(8)))
-            Text(label).font(.system(size: appState.sf(9.5)))
+            Image(systemName: icon).font(.system(size: appState.sf(9)))
+            Text(label).font(.system(size: appState.sf(ClaudeStyle.smallFontSize)))
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(appState.claudeStyle.secondaryForeground)
         .padding(.horizontal, appState.sf(5))
         .padding(.vertical, appState.sf(2))
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: appState.sf(3)))
+        .background(appState.claudeStyle.pillBackground, in: RoundedRectangle(cornerRadius: appState.sf(3)))
+    }
+}
+
+// MARK: - ClaudeMenuOption
+
+/// `.popupOption`: 13px grey text, 10/12 padding, the border colour on hover.
+struct ClaudeMenuOption: View {
+    @Environment(AppState.self) private var appState
+
+    let title: String
+    let perform: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        let style = appState.claudeStyle
+        Button(action: perform) {
+            Text(title)
+                .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                .foregroundStyle(style.secondaryForeground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, appState.sf(10))
+                .padding(.horizontal, appState.sf(12))
+                .background(isHovered ? style.border : .clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -1276,40 +1377,54 @@ struct AssistantTextRow: View {
         // code, ⌘C copies, and every code block has a copy button.
         ClaudeMessageTextView(
             markdown: text,
-            style: ClaudeRichText.Style(fontSize: appState.sf(12.5), theme: appState.currentTheme),
+            style: ClaudeRichText.Style(fontSize: appState.sf(ClaudeStyle.fontSize), theme: appState.currentTheme,
+                                        monoFamily: appState.editorFontFamily),
             isStreaming: isStreaming,
             onSelectionChange: onSelectionChange,
             transcript: transcriptId.map { (appState.claudeTranscriptSelection, $0) }
         )
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, appState.sf(12))
-        .padding(.vertical, appState.sf(4))
     }
 }
 
 // MARK: - ClaudeMarkdownBlock
 
-/// The block-level markdown Claude's replies actually use — fenced code,
-/// headings, list items and paragraphs. Tables and quotes stay as prose.
+/// The block-level markdown Claude's replies use: fenced code, headings
+/// (ATX and setext), list items, tables, block quotes, rules and paragraphs.
 enum ClaudeMarkdownBlock: Equatable {
     case paragraph(String)
     case heading(level: Int, text: String)
     case listItem(marker: String, text: String)
     case code(String)
+    /// GFM table: header cells, alignments ("left", "center", "right" or
+    /// nil), and body rows.
+    case table(header: [String], alignments: [String?], rows: [[String]])
+    case quote(String)
+    case rule
 
     static func parse(_ text: String) -> [ClaudeMarkdownBlock] {
         var blocks: [ClaudeMarkdownBlock] = []
         var paragraph: [String] = []
+        var quote: [String] = []
         var code: [String]? = nil
+        let lines = text.components(separatedBy: "\n")
 
         func flushParagraph() {
             guard !paragraph.isEmpty else { return }
             blocks.append(.paragraph(paragraph.joined(separator: "\n")))
             paragraph = []
         }
+        func flushQuote() {
+            guard !quote.isEmpty else { return }
+            blocks.append(.quote(quote.joined(separator: "\n")))
+            quote = []
+        }
 
-        for line in text.components(separatedBy: "\n") {
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            index += 1
 
             if trimmed.hasPrefix("```") {
                 if let open = code {
@@ -1317,6 +1432,7 @@ enum ClaudeMarkdownBlock: Equatable {
                     code = nil
                 } else {
                     flushParagraph()
+                    flushQuote()
                     code = []
                 }
                 continue
@@ -1326,20 +1442,54 @@ enum ClaudeMarkdownBlock: Equatable {
                 continue
             }
 
+            if trimmed.hasPrefix(">") {
+                flushParagraph()
+                var rest = trimmed.dropFirst()
+                if rest.first == " " { rest = rest.dropFirst() }
+                quote.append(String(rest))
+                continue
+            }
+            flushQuote()
+
             if trimmed.isEmpty {
                 flushParagraph()
+            } else if !paragraph.isEmpty, let level = setextLevel(trimmed) {
+                // A line of = or - under text makes it a heading.
+                blocks.append(.heading(level: level, text: paragraph.joined(separator: " ")))
+                paragraph = []
+            } else if isRule(trimmed) {
+                flushParagraph()
+                blocks.append(.rule)
             } else if let heading = heading(trimmed) {
                 flushParagraph()
                 blocks.append(heading)
             } else if let item = listItem(line) {
                 flushParagraph()
                 blocks.append(item)
+            } else if trimmed.contains("|"), index < lines.count,
+                      let alignments = delimiterRow(lines[index]),
+                      alignments.count == cells(trimmed).count {
+                flushParagraph()
+                index += 1
+                var rows: [[String]] = []
+                while index < lines.count {
+                    let row = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard !row.isEmpty, row.contains("|") else { break }
+                    var values = cells(row)
+                    if values.count < alignments.count {
+                        values += Array(repeating: "", count: alignments.count - values.count)
+                    }
+                    rows.append(Array(values.prefix(alignments.count)))
+                    index += 1
+                }
+                blocks.append(.table(header: cells(trimmed), alignments: alignments, rows: rows))
             } else {
                 paragraph.append(line)
             }
         }
 
         flushParagraph()
+        flushQuote()
         // A fence still open mid-stream renders as code so far.
         if let open = code {
             blocks.append(.code(open.joined(separator: "\n")))
@@ -1353,6 +1503,19 @@ enum ClaudeMarkdownBlock: Equatable {
         let rest = line.dropFirst(hashes)
         guard rest.first == " " else { return nil }
         return .heading(level: hashes, text: rest.trimmingCharacters(in: .whitespaces))
+    }
+
+    private static func setextLevel(_ line: String) -> Int? {
+        if line.allSatisfy({ $0 == "=" }) { return 1 }
+        if line.allSatisfy({ $0 == "-" }) { return 2 }
+        return nil
+    }
+
+    /// `---`, `***` or `___`, spaces allowed between.
+    private static func isRule(_ line: String) -> Bool {
+        let marks = line.filter { $0 != " " }
+        guard marks.count >= 3, let first = marks.first, "-*_".contains(first) else { return false }
+        return marks.allSatisfy { $0 == first }
     }
 
     /// `- x`, `* x`, `+ x` and `1. x`, keeping nesting as leading indent.
@@ -1373,6 +1536,44 @@ enum ClaudeMarkdownBlock: Equatable {
             }
         }
         return nil
+    }
+
+    /// A table row's cells, without the outer pipes; `\|` stays a pipe.
+    static func cells(_ row: String) -> [String] {
+        var body = row.trimmingCharacters(in: .whitespaces)
+        if body.hasPrefix("|") { body.removeFirst() }
+        if body.hasSuffix("|") && !body.hasSuffix("\\|") { body.removeLast() }
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        var inCode = false
+        for character in body {
+            if escaped { current.append(character); escaped = false; continue }
+            if character == "\\" { escaped = true; current.append(character); continue }
+            if character == "`" { inCode.toggle() }
+            if character == "|" && !inCode {
+                cells.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        return cells.map { $0.replacingOccurrences(of: "\\|", with: "|") }
+    }
+
+    /// `| --- | :-: | --: |` → its alignments; nil when it isn't one.
+    private static func delimiterRow(_ line: String) -> [String?]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("-") else { return nil }
+        var alignments: [String?] = []
+        for cell in cells(trimmed) {
+            let left = cell.hasPrefix(":"), right = cell.hasSuffix(":")
+            let dashes = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
+            alignments.append(left && right ? "center" : right ? "right" : left ? "left" : nil)
+        }
+        return alignments
     }
 }
 

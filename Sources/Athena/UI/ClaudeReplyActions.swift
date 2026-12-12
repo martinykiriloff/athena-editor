@@ -7,30 +7,37 @@ import SwiftUI
 
 // MARK: - ClaudeReplyRow
 
-/// A finished reply with its actions underneath, shown on hover — and kept
-/// visible once it's rated or bookmarked, so that state stays readable.
+/// A reply on the rail: its time at the top right of the row's padding,
+/// the text, and Copy / Bookmark (and ratings) underneath on hover.
 struct ClaudeReplyRow: View {
     @Environment(AppState.self) private var appState
 
     let item: ClaudeTimelineItem
     let text: String
     let isStreaming: Bool
+    var rail: ClaudeTimelineTurns.RailPosition = .init(isFirst: true, isLast: true)
+    var top: CGFloat = 8
 
     @State private var isHovered = false
+
+    private var stamp: Date? {
+        guard appState.claudeShowMessageTimestamps, !item.isFromSubagent, !isStreaming else { return nil }
+        return item.timestamp
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             AssistantTextRow(text: text, isStreaming: isStreaming, transcriptId: item.id)
             if showsActions {
-                HStack(spacing: 0) {
-                    ClaudeReplyActions(item: item)
-                        .opacity(isHovered || isMarked ? 1 : 0)
-                    if appState.claudeShowMessageTimestamps, let date = item.timestamp {
-                        ClaudeMessageStamp(date: date)
-                            .padding(.trailing, appState.sf(14))
-                            .padding(.bottom, appState.sf(4))
-                    }
-                }
+                ClaudeReplyActions(item: item, isVisible: isHovered || isMarked)
+            }
+        }
+        // `.timelineMessage:has(> [data-message-stamp])`: 24px above, the
+        // time 6px from the top at the right.
+        .claudeRail(.neutral, rail, top: stamp == nil ? top : 24, bottom: showsActions ? 0 : 8)
+        .overlay(alignment: .topTrailing) {
+            if let stamp {
+                ClaudeMessageStamp(date: stamp).padding(.top, appState.sf(6))
             }
         }
         .onHover { isHovered = $0 }
@@ -46,16 +53,18 @@ struct ClaudeReplyRow: View {
 
 // MARK: - ClaudeReplyActions
 
+/// `.assistantActions`: 20px buttons with 14px icons, 2px apart, 16px high.
 struct ClaudeReplyActions: View {
     @Environment(AppState.self) private var appState
 
     let item: ClaudeTimelineItem
+    var isVisible = true
 
     @State private var copied = false
 
     var body: some View {
         HStack(spacing: appState.sf(2)) {
-            action(copied ? "checkmark" : "doc.on.doc", label: copied ? "Copied" : "Copy response") {
+            action(copied ? nil : .copy, symbol: "checkmark", label: copied ? "Copied" : "Copy response") {
                 appState.copyClaudeReply(item.id)
                 copied = true
                 Task { @MainActor in
@@ -64,50 +73,78 @@ struct ClaudeReplyActions: View {
                     copied = false
                 }
             }
+            .opacity(isVisible ? 1 : 0)
 
             // Both need the reply's transcript uuid, which arrives as the
             // reply finishes.
             if item.messageUuid != nil {
                 let bookmarked = appState.isClaudeBookmarked(item.messageUuid)
-                action(bookmarked ? "bookmark.fill" : "bookmark",
-                       label: bookmarked ? "Remove bookmark" : "Bookmark response",
-                       active: bookmarked) {
+                action(bookmarked ? nil : .bookmark, symbol: "bookmark.fill",
+                       label: bookmarked ? "Remove bookmark" : "Bookmark response", active: bookmarked) {
                     appState.toggleClaudeBookmark(item.id)
                 }
+                .opacity(isVisible || bookmarked ? 1 : 0)
 
                 if appState.claudeRatingsAvailable {
                     let rating = item.messageUuid.flatMap { appState.claudeRatings[$0] }
-                    action(rating == .positive ? "hand.thumbsup.fill" : "hand.thumbsup",
+                    action(nil, symbol: rating == .positive ? "hand.thumbsup.fill" : "hand.thumbsup",
                            label: "Good response", active: rating == .positive) {
                         appState.rateClaudeReply(item.id, .positive)
                     }
-                    action(rating == .negative ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                    .opacity(isVisible || rating != nil ? 1 : 0)
+                    action(nil, symbol: rating == .negative ? "hand.thumbsdown.fill" : "hand.thumbsdown",
                            label: "Bad response", active: rating == .negative) {
                         appState.rateClaudeReply(item.id, .negative)
                     }
+                    .opacity(isVisible || rating != nil ? 1 : 0)
                     if rating != nil {
                         Text("Thanks for your feedback")
-                            .font(.system(size: appState.sf(9.5)))
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: appState.sf(ClaudeStyle.smallFontSize)))
+                            .foregroundStyle(appState.claudeStyle.secondaryForeground)
                             .padding(.leading, appState.sf(4))
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, appState.sf(8))
-        .padding(.bottom, appState.sf(4))
+        .frame(height: appState.sf(16))
     }
 
-    private func action(_ symbol: String, label: String, active: Bool = false, perform: @escaping () -> Void) -> some View {
+    private func action(_ icon: ClaudeIcon?, symbol: String, label: String, active: Bool = false,
+                        perform: @escaping () -> Void) -> some View {
+        ClaudeReplyActionButton(icon: icon, symbol: symbol, label: label, active: active, perform: perform)
+    }
+}
+
+/// `.copyResponseButton`: grey, the text colour and a fill on hover.
+private struct ClaudeReplyActionButton: View {
+    @Environment(AppState.self) private var appState
+
+    let icon: ClaudeIcon?
+    let symbol: String
+    let label: String
+    let active: Bool
+    let perform: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        let style = appState.claudeStyle
         Button(action: perform) {
-            Image(systemName: symbol)
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(active ? Color.accentColor : Color.secondary)
-                .frame(width: appState.sf(20), height: appState.sf(18))
-                .contentShape(Rectangle())
+            Group {
+                if let icon {
+                    ClaudeIconView(icon: icon, size: appState.sf(14))
+                } else {
+                    Image(systemName: symbol).font(.system(size: appState.sf(11)))
+                }
+            }
+            .foregroundStyle(active ? ClaudeStyle.claudeOrange : isHovered ? style.foreground : style.secondaryForeground)
+            .frame(width: appState.sf(20), height: appState.sf(20))
+            .background(isHovered ? style.secondaryBackground : .clear, in: RoundedRectangle(cornerRadius: appState.sf(4)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .help(label)
         .accessibilityLabel(label)
     }

@@ -411,9 +411,9 @@ private struct HistoryBuilder {
             items.append(.init(id: id, kind: .assistant(text: text, isStreaming: false),
                                messageUuid: uuid, timestamp: date))
         case "thinking":
-            // Thinking text is often omitted from transcripts; skip empty rows.
+            // Thinking text is often omitted from transcripts; the extension
+            // still shows the row, as a plain "Thinking" without a toggle.
             let text = block["thinking"]?.stringValue ?? ""
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             items.append(.init(id: id, kind: .thinking(text: text, isStreaming: false)))
         case "tool_use":
             guard let callId = block["id"]?.stringValue, toolRows[callId] == nil else { return }

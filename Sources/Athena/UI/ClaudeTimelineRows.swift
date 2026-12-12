@@ -6,8 +6,9 @@ import SwiftUI
 
 // MARK: - ClaudeToolRow
 
-/// A single tool call: a one-line header that expands into the call's body
-/// (command, diff, checklist) and its result.
+/// A tool call as the extension draws it: bold name, a file link or argument,
+/// a grey line beneath ("Added 8 lines"), and an IN/OUT box. Nothing folds;
+/// long text is clipped and opens in a tab on click.
 struct ClaudeToolRow: View {
     @Environment(AppState.self) private var appState
 
@@ -15,91 +16,39 @@ struct ClaudeToolRow: View {
     /// Opens a file the call touched in the editor.
     var onOpenFile: (String) -> Void = { _ in }
 
-    @State private var isExpanded = false
-
     var body: some View {
+        let presentation = ClaudeToolPresentation(call)
+        let style = appState.claudeStyle
         VStack(alignment: .leading, spacing: 0) {
-            header
-            if isExpanded {
-                body_
-                    .padding(.leading, appState.sf(24))
-                    .padding(.trailing, appState.sf(10))
-                    .padding(.bottom, appState.sf(6))
+            header(presentation, style: style)
+            if let line = presentation.secondaryLine {
+                ClaudeToolSecondaryLine(text: line)
             }
-        }
-        .background(
-            RoundedRectangle(cornerRadius: appState.sf(6))
-                .fill(Color.secondary.opacity(0.06))
-        )
-        .overlay(alignment: .leading) {
-            // Subagent calls get a rail so nested work reads as nested.
-            if call.parentToolUseId != nil {
-                Rectangle()
-                    .fill(Color.accentColor.opacity(0.35))
-                    .frame(width: appState.sf(2))
+            switch presentation.body {
+            case .none:
+                EmptyView()
+            case .grid(let rows):
+                ClaudeToolBodyGrid(rows: rows, toolName: call.name)
+            case .plainText(let text):
+                Text(text)
+                    .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                    .foregroundStyle(style.foreground.opacity(0.5))
+                    .padding(appState.sf(8))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .claudeToolBox(style: style, scale: appState.sf(1))
+            case .todos(let items):
+                ClaudeTodoList(items: items)
             }
-        }
-        .padding(.horizontal, appState.sf(10))
-        .padding(.vertical, appState.sf(2))
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 0) {
-            headerButton
             // A long Bash command or agent can be moved out of the way.
             if call.status == .running && ["Bash", "Task", "Agent"].contains(call.name) {
                 Button("Run in background") { appState.runClaudeCallInBackground(call.id) }
                     .buttonStyle(.plain)
-                    .font(.system(size: appState.sf(9.5)))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.trailing, appState.sf(8))
+                    .font(.system(size: appState.sf(ClaudeStyle.smallFontSize)))
+                    .foregroundStyle(style.link)
                     .help("Keep it running while Claude goes on")
             }
         }
-    }
-
-    private var headerButton: some View {
-        Button {
-            isExpanded.toggle()
-        } label: {
-            HStack(spacing: appState.sf(6)) {
-                statusGlyph
-                    .frame(width: appState.sf(14))
-
-                Text(call.displayName)
-                    .font(.system(size: appState.sf(11), weight: .medium))
-                    .foregroundStyle(.primary)
-
-                if !call.summary.isEmpty {
-                    Text(call.summary)
-                        .font(.system(size: appState.sf(11), design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: appState.sf(4))
-
-                if let duration = call.duration, duration > 0.6 {
-                    Text(Self.durationText(duration))
-                        .font(.system(size: appState.sf(9)))
-                        .foregroundStyle(.tertiary)
-                }
-
-                if hasDisclosure {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: appState.sf(8), weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.horizontal, appState.sf(8))
-            .padding(.vertical, appState.sf(5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!hasDisclosure)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu {
             if let path = call.filePath {
                 Button("Open \(ClaudeToolCall.shortPath(path))") { onOpenFile(path) }
@@ -117,69 +66,234 @@ struct ClaudeToolRow: View {
         }
     }
 
-    private var hasDisclosure: Bool {
-        if case .none = call.detail { return !call.resultText.isEmpty }
-        return true
+    // MARK: Header
+
+    /// `toolSummary`: up to two lines.
+    private func header(_ presentation: ClaudeToolPresentation, style: ClaudeStyle) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(presentation.name)
+                .font(.system(size: appState.sf(ClaudeStyle.fontSize), weight: .bold))
+                .foregroundStyle(style.foreground)
+                .fixedSize()
+                .padding(.trailing, appState.sf(4))
+            if let secondary = presentation.secondary {
+                switch presentation.secondaryStyle {
+                case .file(let path):
+                    Button { onOpenFile(path) } label: {
+                        Text(secondary)
+                            .font(style.mono(appState.sf(ClaudeStyle.smallFontSize)))
+                            .foregroundStyle(style.link)
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(path)
+                case .code:
+                    Text(secondary)
+                        .font(style.mono(appState.sf(ClaudeStyle.smallFontSize)))
+                        .foregroundStyle(style.foreground)
+                        .lineLimit(2)
+                case .plain:
+                    Text(secondary)
+                        .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                        .foregroundStyle(style.secondaryForeground)
+                        .lineLimit(2)
+                }
+            }
+            if let suffix = presentation.suffix {
+                Text(suffix)
+                    .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                    .foregroundStyle(style.foreground)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: appState.sf(19.5))
+    }
+}
+
+// MARK: - ClaudeToolSecondaryLine
+
+/// `secondaryLine`: grey 0.85em text under a tool's name.
+struct ClaudeToolSecondaryLine: View {
+    @Environment(AppState.self) private var appState
+
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: appState.sf(ClaudeStyle.smallFontSize)))
+            .foregroundStyle(appState.claudeStyle.secondaryForeground.opacity(0.7))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, appState.sf(2))
+            .textSelection(.enabled)
+    }
+}
+
+// MARK: - ClaudeToolBodyGrid
+
+/// `toolBody` / `toolBodyGrid`: label column (IN, OUT) and content, rows
+/// split by a hairline, inside a bordered box.
+struct ClaudeToolBodyGrid: View {
+    @Environment(AppState.self) private var appState
+
+    let rows: [ClaudeToolPresentation.BodyRow]
+    let toolName: String
+
+    var body: some View {
+        let style = appState.claudeStyle
+        // The label column is as wide as its widest label (max-content).
+        let font = style.monoNSFont(appState.sf(ClaudeStyle.smallFontSize))
+        let widest = rows.contains { $0.kind != .input } ? "OUT" : "IN"
+        let labelWidth = ceil((widest as NSString).size(withAttributes: [.font: font]).width) + appState.sf(12)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 {
+                    Rectangle().fill(style.inputBorder).frame(height: 0.5)
+                }
+                ClaudeToolBodyRow(row: row, toolName: toolName, labelWidth: labelWidth)
+            }
+        }
+        .claudeToolBox(style: style, scale: appState.sf(1))
+    }
+}
+
+// MARK: - ClaudeToolBodyRow
+
+struct ClaudeToolBodyRow: View {
+    @Environment(AppState.self) private var appState
+
+    let row: ClaudeToolPresentation.BodyRow
+    let toolName: String
+    let labelWidth: CGFloat
+
+    @State private var isHovered = false
+
+    /// `Ap`: past 250 characters or three lines, a click opens it in a tab.
+    private var opens: Bool {
+        row.text.count > 250 || row.text.components(separatedBy: "\n").count > 3
     }
 
-    @ViewBuilder
-    private var statusGlyph: some View {
-        switch call.status {
-        case .pending, .running:
-            ProgressView()
-                .controlSize(.mini)
-                .scaleEffect(0.6)
-        case .awaitingPermission:
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(.orange)
-        case .success:
-            Image(systemName: call.icon)
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(.secondary)
-        case .failed:
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(.orange)
-        case .denied:
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(.red)
+    /// Clipped at 60px (10em for errors) and faded, unless it is short
+    /// enough to show whole.
+    private var clipHeight: CGFloat? {
+        switch row.kind {
+        case .error: return opens ? appState.sf(130) : nil
+        case .input, .output: return appState.sf(60)
         }
     }
 
-    // MARK: Body
-
-    @ViewBuilder
-    private var body_: some View {
-        VStack(alignment: .leading, spacing: appState.sf(6)) {
-            switch call.detail {
-            case .none:
-                EmptyView()
-            case .code(let text) where !text.isEmpty:
-                ClaudeCodeBlock(text: text)
-            case .code:
-                EmptyView()
-            case .diff(let old, let new):
-                ClaudeDiffBlock(old: old, new: new)
-            case .todos(let items):
-                ClaudeTodoList(items: items)
-            }
-
-            if !call.resultText.isEmpty {
-                ClaudeCodeBlock(
-                    text: call.resultText,
-                    tint: call.isError ? .red : nil,
-                    lineLimit: 24
-                )
+    var body: some View {
+        let style = appState.claudeStyle
+        HStack(alignment: .top, spacing: 0) {
+            Text(row.label)
+                .font(style.mono(appState.sf(ClaudeStyle.smallFontSize)))
+                .foregroundStyle(style.secondaryForeground.opacity(0.5))
+                .padding(EdgeInsets(top: appState.sf(4), leading: appState.sf(4),
+                                    bottom: appState.sf(4), trailing: appState.sf(8)))
+                .fixedSize()
+                .frame(width: labelWidth, alignment: .leading)
+            content(style: style)
+        }
+        .padding(appState.sf(4))
+        .overlay(alignment: .topTrailing) {
+            if row.copyable {
+                ClaudeCopyButton(text: row.text, label: "Copy command")
+                    .opacity(isHovered ? 1 : 0)
+                    .padding(appState.sf(4))
             }
         }
+        .onHover { isHovered = $0 }
     }
 
-    static func durationText(_ seconds: TimeInterval) -> String {
-        seconds < 60
-            ? String(format: "%.1fs", seconds)
-            : String(format: "%dm %ds", Int(seconds) / 60, Int(seconds) % 60)
+    private func content(style: ClaudeStyle) -> some View {
+        let text = Text(row.text)
+            .font(style.mono(appState.sf(ClaudeStyle.smallFontSize)))
+            .foregroundStyle(style.foreground)
+            .lineSpacing(appState.sf(ClaudeStyle.smallFontSize) * 0.5 - 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(row.filled ? style.codeBlockBackground : .clear)
+        return Group {
+            if let clipHeight {
+                text
+                    .padding(appState.sf(4))
+                    .frame(maxHeight: clipHeight, alignment: .top)
+                    .clipped()
+                    .mask {
+                        LinearGradient(
+                            stops: [.init(color: .black, location: (clipHeight - appState.sf(10)) / clipHeight),
+                                    .init(color: .clear, location: 1)],
+                            startPoint: .top, endPoint: .bottom)
+                    }
+            } else {
+                text.padding(appState.sf(4))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard opens else { return }
+            appState.openClaudeContent(row.text, title: "\(toolName) tool \(row.kind == .input ? "input" : "output")")
+        }
+        .pointerStyle(opens ? .link : nil)
+        .help(opens ? "Open in an editor tab" : "")
+    }
+}
+
+// MARK: - ClaudeCopyButton
+
+/// The extension's copy button: copy icon, a check for a moment after.
+struct ClaudeCopyButton: View {
+    @Environment(AppState.self) private var appState
+
+    let text: String
+    var label = "Copy"
+    var size: CGFloat = 24
+
+    @State private var copied = false
+
+    var body: some View {
+        let style = appState.claudeStyle
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task { @MainActor in
+                let clock = ContinuousClock()
+                try? await clock.sleep(until: clock.now.advanced(by: .seconds(1.5)))
+                copied = false
+            }
+        } label: {
+            Group {
+                if copied {
+                    Image(systemName: "checkmark").font(.system(size: appState.sf(10), weight: .semibold))
+                } else {
+                    ClaudeIconView(icon: .copy, size: appState.sf(14))
+                }
+            }
+            .foregroundStyle(style.secondaryForeground)
+            .frame(width: appState.sf(size), height: appState.sf(size))
+            .background(style.toolBackground, in: RoundedRectangle(cornerRadius: appState.sf(4)))
+            .overlay(RoundedRectangle(cornerRadius: appState.sf(4)).stroke(style.inputBorder, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(copied ? "Copied" : label)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Tool box
+
+extension View {
+    /// `.toolBody`: 0.5px input border, tool background, radius 5, 8px
+    /// above and below.
+    func claudeToolBox(style: ClaudeStyle, scale: CGFloat) -> some View {
+        self
+            .background(style.toolBackground, in: RoundedRectangle(cornerRadius: 5 * scale))
+            .overlay(RoundedRectangle(cornerRadius: 5 * scale).strokeBorder(style.inputBorder, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 5 * scale))
+            .padding(.vertical, 8 * scale)
     }
 }
 
@@ -315,34 +429,50 @@ struct ClaudeDiffBlock: View {
 
 // MARK: - ClaudeTodoList
 
-/// `TodoWrite`'s plan, rendered as the checklist it is.
+/// `TodoWrite`'s list as the extension draws it: a disabled checkbox per
+/// item (✓ done, ✽ in progress), done items struck through and dimmed.
 struct ClaudeTodoList: View {
     @Environment(AppState.self) private var appState
 
     let items: [ClaudeTodoItem]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: appState.sf(3)) {
+        let style = appState.claudeStyle
+        VStack(alignment: .leading, spacing: appState.sf(4)) {
             ForEach(items) { item in
-                HStack(alignment: .firstTextBaseline, spacing: appState.sf(6)) {
-                    Image(systemName: glyph(for: item))
-                        .font(.system(size: appState.sf(10)))
-                        .foregroundStyle(item.isDone ? Color.green : item.isInProgress ? Color.accentColor : Color.secondary)
+                HStack(alignment: .top, spacing: appState.sf(8)) {
+                    checkbox(item, style: style)
+                        .padding(.top, appState.sf(3.25))
                     Text(item.content)
-                        .font(.system(size: appState.sf(11)))
-                        .foregroundStyle(item.isDone ? .secondary : .primary)
-                        .strikethrough(item.isDone, color: .secondary)
+                        .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                        .foregroundStyle(item.isDone ? style.secondaryForeground.opacity(0.7) : style.foreground)
+                        .strikethrough(item.isDone)
+                        .lineSpacing(appState.sf(ClaudeStyle.lineSpacing) - 3)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .opacity(item.isDone ? 0.7 : 1)
             }
         }
+        .padding(.vertical, appState.sf(8))
     }
 
-    private func glyph(for item: ClaudeTodoItem) -> String {
-        if item.isDone { return "checkmark.circle.fill" }
-        if item.isInProgress { return "arrow.triangle.2.circlepath" }
-        return "circle"
+    private func checkbox(_ item: ClaudeTodoItem, style: ClaudeStyle) -> some View {
+        let side = appState.sf(13)
+        return RoundedRectangle(cornerRadius: appState.sf(2))
+            .fill(style.inputBackground)
+            .overlay(RoundedRectangle(cornerRadius: appState.sf(2)).strokeBorder(style.inputBorder, lineWidth: 1))
+            .overlay {
+                if item.isDone {
+                    Text("✓").font(.system(size: appState.sf(11.7)))
+                } else if item.isInProgress {
+                    Text("✽").font(.system(size: appState.sf(10.4)))
+                }
+            }
+            .foregroundStyle(style.foreground)
+            .frame(width: side, height: side)
+            .padding(appState.sf(2))
+            .opacity(item.isDone ? 0.7 : 1)
     }
 }
 
@@ -506,6 +636,9 @@ struct ClaudePermissionCard: View {
 
 // MARK: - ClaudeNoticeRow
 
+/// `metaMessage`: grey italic text across the conversation ("Idle 19h 33m.
+/// The prompt cache has likely expired…"); warnings and errors take the
+/// extension's warning and error colours.
 struct ClaudeNoticeRow: View {
     @Environment(AppState.self) private var appState
 
@@ -513,53 +646,34 @@ struct ClaudeNoticeRow: View {
     let level: ClaudeNoticeLevel
 
     var body: some View {
-        HStack(alignment: .top, spacing: appState.sf(6)) {
-            Image(systemName: glyph)
-                .font(.system(size: appState.sf(10)))
-                .foregroundStyle(tint)
-            Text(text)
-                .font(.system(size: appState.sf(10.5)))
-                .foregroundStyle(level == .info ? .secondary : .primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if level == .error {
-                Button("Copy error") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: appState.sf(9.5)))
-                .foregroundStyle(Color.accentColor)
-            }
-        }
-        .padding(appState.sf(8))
-        .background(tint.opacity(level == .info ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: appState.sf(6)))
-        .padding(.horizontal, appState.sf(10))
-        .padding(.vertical, appState.sf(2))
+        let style = appState.claudeStyle
+        Text(text)
+            .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+            .italic(level == .info)
+            .foregroundStyle(color(style))
+            .opacity(level == .info ? 0.8 : 1)
+            .lineSpacing(appState.sf(ClaudeStyle.lineSpacing) - 3)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(appState.sf(8))
+            .padding(.vertical, appState.sf(4))
     }
 
-    private var glyph: String {
+    private func color(_ style: ClaudeStyle) -> Color {
         switch level {
-        case .info:    return "info.circle"
-        case .warning: return "exclamationmark.triangle"
-        case .error:   return "xmark.octagon"
-        }
-    }
-
-    private var tint: Color {
-        switch level {
-        case .info:    return .secondary
-        case .warning: return .orange
-        case .error:   return .red
+        case .info:    return style.secondaryForeground
+        case .warning: return ClaudeStyle.dotWarning
+        case .error:   return style.errorForeground
         }
     }
 }
 
 // MARK: - ClaudeThinkingRow
 
-/// Extended thinking: shown live while it streams, then folded away once the
-/// block completes so finished turns stay compact.
+/// Extended thinking as the extension's `thinkingV2` row: grey "Thinking"
+/// (or "Thought for 4s"), a chevron that turns when open, and the thinking
+/// text in grey beneath. A block without text is a static label.
 struct ClaudeThinkingRow: View {
     @Environment(AppState.self) private var appState
 
@@ -568,48 +682,49 @@ struct ClaudeThinkingRow: View {
     var thinkingMillis: Int? = nil
 
     @State private var isExpanded = false
+    @State private var isHovered = false
 
-    private var hasText: Bool { !text.isEmpty }
-    private var showsText: Bool { hasText && (isStreaming || isExpanded) }
+    private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: appState.sf(4)) {
+        let style = appState.claudeStyle
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 isExpanded.toggle()
             } label: {
-                HStack(spacing: appState.sf(5)) {
-                    Image(systemName: "brain")
-                        .font(.system(size: appState.sf(9.5)))
+                HStack(spacing: appState.sf(4)) {
                     Text(Self.label(isStreaming: isStreaming, millis: thinkingMillis,
                                     estimate: appState.claudeThinkingTokenEstimate))
-                        .font(.system(size: appState.sf(10), weight: .medium))
-                    if hasText && !isStreaming {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: appState.sf(7.5), weight: .semibold))
+                        .font(.system(size: appState.sf(ClaudeStyle.fontSize)))
+                    if hasText {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: appState.sf(9), weight: .semibold))
+                            .frame(width: appState.sf(16), height: appState.sf(16))
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .animation(AccessibilityPrefs.animation(.easeOut(duration: 0.15)), value: isExpanded)
                     }
-                    Spacer()
                 }
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(style.secondaryForeground)
+                .opacity(hasText && (isExpanded || isHovered) ? 1 : 0.8)
+                .frame(minHeight: appState.sf(19.5))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // Nothing to reveal while streaming (already shown) or when the
-            // model withheld the thinking text.
-            .disabled(!hasText || isStreaming)
+            .disabled(!hasText)
+            .onHover { isHovered = $0 }
 
-            if showsText {
-                Text(text)
-                    .font(.system(size: appState.sf(10.5)))
-                    .foregroundStyle(.secondary)
-                    .italic()
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, appState.sf(14))
+            if hasText && isExpanded {
+                ClaudeMessageTextView(
+                    markdown: text,
+                    style: ClaudeRichText.Style(fontSize: appState.sf(ClaudeStyle.fontSize), theme: appState.currentTheme,
+                                                monoFamily: appState.editorFontFamily, secondary: true),
+                    isStreaming: isStreaming
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, appState.sf(4))
             }
         }
-        .padding(.horizontal, appState.sf(12))
-        .padding(.vertical, appState.sf(3))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The extension's header: "Thinking... · 1.2k tokens" while it writes,
@@ -796,7 +911,6 @@ struct ClaudeQuestionCard: View {
             }
             if let preview = option?.preview {
                 AssistantTextRow(text: preview, isStreaming: false)
-                    .padding(.horizontal, -appState.sf(12))
             } else {
                 Text("No preview for this option").font(.system(size: appState.sf(10.5))).foregroundStyle(.tertiary)
             }
@@ -934,7 +1048,6 @@ struct ClaudePlanCard: View {
             ScrollView {
                 AssistantTextRow(text: plan.text, isStreaming: false,
                                  onSelectionChange: { selection = $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-                    .padding(.horizontal, appState.sf(-12))
             }
             .frame(maxHeight: appState.sf(360))
             .padding(appState.sf(8))

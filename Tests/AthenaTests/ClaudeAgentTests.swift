@@ -1052,9 +1052,26 @@ struct ClaudeMarkdownBlockTests {
         ])
     }
 
-    @Test("Hashes without a space and horizontal rules stay prose")
+    @Test("Hashes without a space stay prose; a dash line under text makes it a heading, alone a rule")
     func notHeadings() {
-        #expect(ClaudeMarkdownBlock.parse("#hashtag\n---") == [.paragraph("#hashtag\n---")])
+        #expect(ClaudeMarkdownBlock.parse("#hashtag") == [.paragraph("#hashtag")])
+        #expect(ClaudeMarkdownBlock.parse("#hashtag\n---") == [.heading(level: 2, text: "#hashtag")])
+        #expect(ClaudeMarkdownBlock.parse("a\n\n---\n\nb") == [.paragraph("a"), .rule, .paragraph("b")])
+    }
+
+    @Test("A GFM table: header, alignments, rows; pipes inside code stay")
+    func tables() {
+        let blocks = ClaudeMarkdownBlock.parse("Intro\n| A | B |\n|:--|--:|\n| `a|b` | 2 |\n| 3 |\nAfter")
+        #expect(blocks == [
+            .paragraph("Intro"),
+            .table(header: ["A", "B"], alignments: ["left", "right"], rows: [["`a|b`", "2"], ["3", ""]]),
+            .paragraph("After"),
+        ])
+    }
+
+    @Test("Block quotes gather their lines")
+    func quotes() {
+        #expect(ClaudeMarkdownBlock.parse("> one\n> two\n\nthree") == [.quote("one\ntwo"), .paragraph("three")])
     }
 }
 
@@ -1071,7 +1088,7 @@ struct ClaudeRichTextTests {
         let rendered = ClaudeRichText.render(
             "Run **this**:\n\n```bash\nnpm test\n```\n\n- see `README`", style: style
         )
-        #expect(rendered.text.string == "Run this:\nnpm test\n•\tsee README")
+        #expect(rendered.text.string == "Run this:\nnpm test\n\t•\tsee README")
     }
 
     /// Each code block knows its text, for its copy button, and its place.

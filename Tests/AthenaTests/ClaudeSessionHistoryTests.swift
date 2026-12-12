@@ -151,7 +151,8 @@ struct ClaudeSessionHistoryTests {
             assistantText("a1", parent: "a0", text: "Answer"),
             user("u3", parent: "a1", text: "[Request interrupted by user]"),
         ])
-        #expect(texts(h.items) == ["user: /model", "user: Real question", "claude: Answer", "notice: Interrupted."])
+        // An empty thinking block stays: the extension shows it as "Thinking".
+        #expect(texts(h.items) == ["user: /model", "user: Real question", "thinking: ", "claude: Answer", "notice: Interrupted."])
     }
 
     /// Wrappers share a text block with what the user typed; strip them,

@@ -94,6 +94,17 @@ enum JSONValue: Sendable, Equatable, Codable {
         }
     }
 
+    /// `JSON.stringify(value, null, 2)`: the extension's IN row for a tool
+    /// without its own renderer.
+    var prettyJSON: String {
+        let object = foundationObject
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+              let text = String(data: data, encoding: .utf8) else { return displayText }
+        // Foundation indents by two spaces and puts " : " between key and value.
+        return text.replacingOccurrences(of: "\" : ", with: "\": ")
+    }
+
     /// Foundation representation, for handing back to `JSONSerialization`.
     var foundationObject: Any {
         switch self {

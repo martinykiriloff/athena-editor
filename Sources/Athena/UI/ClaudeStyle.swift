@@ -16,6 +16,8 @@ struct ClaudeStyle {
     let isDark: Bool
     /// `--app-primary-background` (sideBar.background).
     let background: Color
+    /// `--app-monospace-font-family`: VS Code's editor font, so Athena's.
+    var monoFamily: String = "Menlo"
 
     // MARK: - Colours
 
@@ -48,6 +50,23 @@ struct ClaudeStyle {
     var pillBackground: Color { foreground.opacity(0.1) }
     /// toolbar.hoverBackground — #5A5D5E50.
     var hoverBackground: Color { isDark ? Color(hex: 0x5A5D5E).opacity(0.31) : Color(hex: 0xB8B8B8).opacity(0.31) }
+
+    /// `--app-error-foreground` (errorForeground) — #F85149 / #E51400.
+    var errorForeground: Color { isDark ? Color(hex: 0xF85149) : Color(hex: 0xE51400) }
+
+    // MARK: - Fonts
+
+    /// The monospaced font at `size`, falling back to the system's.
+    func monoNSFont(_ size: CGFloat, bold: Bool = false) -> NSFont {
+        Self.monoNSFont(family: monoFamily, size: size, bold: bold)
+    }
+
+    func mono(_ size: CGFloat) -> Font { Font(monoNSFont(size)) }
+
+    static func monoNSFont(family: String, size: CGFloat, bold: Bool = false) -> NSFont {
+        NSFontManager.shared.font(withFamily: family, traits: bold ? .boldFontMask : [], weight: 5, size: size)
+            ?? NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+    }
 
     /// `--app-claude-orange`.
     static let claudeOrange = Color(hex: 0xD97757)
@@ -90,6 +109,6 @@ extension Color {
 extension AppState {
     /// The Claude panel's tokens for the current theme.
     var claudeStyle: ClaudeStyle {
-        ClaudeStyle(isDark: currentTheme.isDark, background: panelBackground)
+        ClaudeStyle(isDark: currentTheme.isDark, background: panelBackground, monoFamily: editorFontFamily)
     }
 }

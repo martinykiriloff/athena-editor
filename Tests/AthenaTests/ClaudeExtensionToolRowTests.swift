@@ -1,0 +1,115 @@
+// ClaudeExtensionToolRowTests.swift
+// Athena — tool rows and turns drawn as the Claude Code extension draws them.
+// Swift 6, strict concurrency.
+
+import Foundation
+import Testing
+@testable import Athena
+
+@Suite("Claude tool rows as the extension draws them")
+struct ClaudeExtensionToolRowTests {
+
+    private func call(_ name: String, _ input: [String: JSONValue], status: ClaudeToolStatus = .success,
+                      result: String = "", isError: Bool = false) -> ClaudeToolCall {
+        var call = ClaudeToolCall(id: "t1", name: name)
+        call.input = .object(input)
+        call.status = status
+        call.resultText = result
+        call.isError = isError
+        return call
+    }
+
+    @Test func bashShowsDescriptionCommandAndOutput() {
+        let p = ClaudeToolPresentation(call("Bash", ["command": .string("ls"), "description": .string("List files")],
+                                            result: "a\nb"))
+        #expect(p.name == "Bash")
+        #expect(p.secondary == "List files")
+        #expect(p.secondaryStyle == .plain)
+        #expect(p.body == .grid([
+            .init(kind: .input, text: "ls", copyable: true),
+            .init(kind: .output, text: "a\nb", filled: true),
+        ]))
+    }
+
+    @Test func readShowsTheFileAndOnlyAnError() {
+        let ok = ClaudeToolPresentation(call("Read", ["file_path": .string("/p/math.js")], result: "1\tx"))
+        #expect(ok.secondary == "math.js")
+        #expect(ok.secondaryStyle == .file(path: "/p/math.js"))
+        #expect(ok.body == .none)
+
+        let failed = ClaudeToolPresentation(call("Read", ["file_path": .string("/p/math.js")], status: .failed,
+                                                 result: "<tool_use_error>File does not exist.</tool_use_error>",
+                                                 isError: true))
+        #expect(failed.body == .grid([.init(kind: .error, text: "File does not exist.")]))
+        #expect(ClaudeToolPresentation.dot(for: call("Read", [:], status: .failed)) == .failure)
+    }
+
+    @Test func readRangeSuffix() {
+        let p = ClaudeToolPresentation(call("Read", ["file_path": .string("a.js"), "offset": .number(10), "limit": .number(5)]))
+        #expect(p.suffix == " (lines 10-14)")
+    }
+
+    @Test func editAndWriteSummaries() {
+        let edit = ClaudeToolPresentation(call("Edit", ["file_path": .string("m.js"), "old_string": .string("a"),
+                                                        "new_string": .string("a\nb\nc")]))
+        #expect(edit.secondaryLine == "Added 2 lines")
+        #expect(edit.body == .none)
+        #expect(ClaudeToolPresentation.editSummary(old: "a\nb", new: "a") == "Removed 1 line")
+        #expect(ClaudeToolPresentation.editSummary(old: "a", new: "b") == "Modified")
+        let write = ClaudeToolPresentation(call("Write", ["file_path": .string("n.js"), "content": .string("x\ny")]))
+        #expect(write.secondaryLine == "2 lines")
+    }
+
+    @Test func searchCounts() {
+        #expect(ClaudeToolPresentation(call("Glob", ["pattern": .string("*.js")], result: "a.js\nb.js")).secondaryLine == "Found 2 files")
+        #expect(ClaudeToolPresentation(call("Glob", ["pattern": .string("*.js")], result: "No files found")).secondaryLine == "No files found")
+        let grep = ClaudeToolPresentation(call("Grep", ["pattern": .string("x"), "glob": .string("*.ts")], result: "1"))
+        #expect(grep.secondary == "\"x\" (glob: *.ts)")
+        #expect(grep.secondaryLine == "1 line of output")
+    }
+
+    @Test func mcpToolsAreNamedByServer() {
+        let p = ClaudeToolPresentation(call("mcp__claude_ai_Gmail__search_threads", ["query": .string("invoice")]))
+        #expect(p.name == "Claude AI Gmail [search_threads]")
+        #expect(p.secondary == "invoice")
+    }
+
+    @Test func toolSearchIsHidden() {
+        #expect(ClaudeToolPresentation(call("ToolSearch", ["query": .string("x")])).isHidden)
+    }
+}
+
+@Suite("Claude timeline turns and rail")
+struct ClaudeTimelineTurnsTests {
+
+    private func item(_ id: String, _ kind: ClaudeTimelineItem.Kind) -> ClaudeTimelineItem {
+        ClaudeTimelineItem(id: id, kind: kind)
+    }
+
+    @Test func turnsStartAtEachPromptAndDropCostRows() {
+        let items = [
+            item("n", .notice(text: "hi", level: .info)),
+            item("u1", .user(text: "a", attachments: [], contexts: [])),
+            item("a1", .assistant(text: "b", isStreaming: false)),
+            item("s1", .summary(ClaudeTurnResult())),
+            item("u2", .user(text: "c", attachments: [], contexts: [])),
+        ]
+        let turns = ClaudeTimelineTurns.turns(items)
+        #expect(turns.map(\.user?.id) == [nil, "u1", "u2"])
+        #expect(turns.map { $0.items.map(\.id) } == [["n"], ["a1"], []])
+    }
+
+    @Test func railRunsBreakAtNonRailRows() {
+        let items = [
+            item("t", .thinking(text: "", isStreaming: false)),
+            item("a", .assistant(text: "x", isStreaming: false)),
+            item("n", .notice(text: "idle", level: .info)),
+            item("b", .assistant(text: "y", isStreaming: false)),
+        ]
+        let rail = ClaudeTimelineTurns.railPositions(items)
+        #expect(rail["t"] == .init(isFirst: true, isLast: false))
+        #expect(rail["a"] == .init(isFirst: false, isLast: true))
+        #expect(rail["b"] == .init(isFirst: true, isLast: true))
+        #expect(rail["n"] == nil)
+    }
+}
