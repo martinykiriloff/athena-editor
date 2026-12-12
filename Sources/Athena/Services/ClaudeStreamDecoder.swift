@@ -51,6 +51,8 @@ enum ClaudeAgentEvent: Sendable, Equatable {
     case promptSuggestion(String)
     /// The CLI's running estimate of the current thinking block's tokens.
     case thinkingTokens(Int)
+    /// A main-loop API response's `usage`, for the prompt-cache clock.
+    case promptCacheUsage(messageId: String?, usage: JSONValue)
 }
 
 // MARK: - ClaudeStreamDecoder
@@ -290,6 +292,10 @@ struct ClaudeStreamDecoder: Sendable {
         events += textStored
         if let storedUuid, parent == nil {
             events.append(.assistantMessageStored(uuid: storedUuid))
+        }
+        if parent == nil, let usage = message["message"]?["usage"],
+           message["message"]?["model"]?.stringValue != "<synthetic>" {
+            events.append(.promptCacheUsage(messageId: message["message"]?["id"]?.stringValue, usage: usage))
         }
         return events
     }

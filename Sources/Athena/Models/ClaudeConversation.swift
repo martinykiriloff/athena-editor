@@ -127,6 +127,10 @@ final class ClaudeConversation: Identifiable {
     var workingDirectory: URL?
     /// The thinking block being written: the CLI's token estimate so far.
     var claudeThinkingTokenEstimate: Int?
+    /// The prompt cache's last known state, for the footer's clock.
+    var claudePromptCache: ClaudePromptCacheRecord?
+    /// When the prompt or tool results the next response answers were sent.
+    var claudePromptCacheRequestAt: Date?
     var claudeMCPServers: [ClaudeMCPServer] = []
 
     /// The tab's name: the user's, else the first prompt, else "Untitled" (as the extension).

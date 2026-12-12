@@ -612,6 +612,14 @@ final class AppState {
         get { claudeTarget.claudeThinkingTokenEstimate }
         set { claudeTarget.claudeThinkingTokenEstimate = newValue }
     }
+    var claudePromptCache: ClaudePromptCacheRecord? {
+        get { claudeTarget.claudePromptCache }
+        set { claudeTarget.claudePromptCache = newValue }
+    }
+    var claudePromptCacheRequestAt: Date? {
+        get { claudeTarget.claudePromptCacheRequestAt }
+        set { claudeTarget.claudePromptCacheRequestAt = newValue }
+    }
     var claudePromptSuggestion: String? {
         get { claudeTarget.claudePromptSuggestion }
         set { claudeTarget.claudePromptSuggestion = newValue }

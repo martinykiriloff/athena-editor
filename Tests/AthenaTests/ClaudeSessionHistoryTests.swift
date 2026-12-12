@@ -324,7 +324,7 @@ struct ClaudeResumeHistoryTests {
         await waitFor { !state.claudeIsLoadingHistory }
         #expect(state.claudeIsLoadingHistory == false)
         let timeline = state.claudeTimeline
-        try #require(timeline.count >= 3, "a failed load must fail this test, not crash the run")
+        try #require(timeline.count >= 2, "a failed load must fail this test, not crash the run")
         #expect(isUser(timeline[0], "Add dark mode"))
         if case .assistant(let text, let streaming) = timeline[1].kind {
             #expect(text == "Added a dark theme.")
@@ -332,10 +332,13 @@ struct ClaudeResumeHistoryTests {
         } else {
             Issue.record("expected the assistant reply second, got \(timeline[1].kind)")
         }
-        guard case .notice(let text, .info) = timeline[2].kind else {
-            Issue.record("expected the resumed notice third"); return
-        }
-        #expect(text == "Resumed “Add dark mode”.")
+        // As in the extension, no "Resumed" line: only the prompt-cache
+        // note, and only when the transcript tells how the cache stands.
+        // (The test's CLI does not exist, so a "couldn't find" error may follow.)
+        #expect(!timeline.contains { item in
+            if case .notice(let text, _) = item.kind { return text.hasPrefix("Resumed") }
+            return false
+        })
     }
 
     /// Starting another conversation while the old one loads must not pour

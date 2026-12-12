@@ -113,3 +113,39 @@ struct ClaudeTimelineTurnsTests {
         #expect(rail["n"] == nil)
     }
 }
+
+@Suite("Claude prompt cache clock")
+struct ClaudePromptCacheTests {
+
+    private let usage: JSONValue = .object([
+        "input_tokens": .number(10),
+        "cache_read_input_tokens": .number(50_000),
+        "cache_creation_input_tokens": .number(7_000),
+        "cache_creation": .object(["ephemeral_5m_input_tokens": .number(7_000)]),
+    ])
+
+    @Test func warmThenColdWithTheResumeNote() {
+        let sent = Date(timeIntervalSince1970: 1_000_000)
+        let record = ClaudePromptCacheRecord.recording(nil, messageId: "m1", requestAt: sent,
+                                                       receivedAt: nil, timestamp: sent.addingTimeInterval(4), usage: usage)
+        #expect(record?.anchorAt == sent)
+        #expect(record?.ttl == .fiveMinutes)
+        #expect(record?.recacheTokens == 57_010)
+
+        let warm = ClaudePromptCacheWindow(record, now: sent.addingTimeInterval(61))
+        #expect(warm == .warm(minutesLeft: 4))
+        #expect(warm.badge == "4m")
+        #expect(warm.resumeNote == nil)
+
+        let cold = ClaudePromptCacheWindow(record, now: sent.addingTimeInterval(19 * 3600 + 33 * 60))
+        #expect(cold.status == "Prompt cache likely expired (idle 19h 33m).")
+        #expect(cold.resumeNote == "Idle 19h 33m. The prompt cache has likely expired, so your next message will re-cache about 57k tokens.")
+    }
+
+    @Test func compactionMakesItCold() {
+        let record = ClaudePromptCacheRecord().compacted(at: Date(timeIntervalSince1970: 0))
+        #expect(ClaudePromptCacheWindow(record, now: Date(timeIntervalSince1970: 60)).resumeNote
+                == "The conversation was compacted, so your next message will re-cache it.")
+        #expect(ClaudePromptCacheWindow(nil, now: .now) == .unknown)
+    }
+}

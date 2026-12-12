@@ -81,6 +81,9 @@ actor ClaudeSessionStore {
         /// The last assistant message on the chain — the fork point of the
         /// next turn sent in the resumed conversation.
         var lastAssistantUuid: String? = nil
+        /// The prompt cache as the transcript left it, for the footer's
+        /// clock and the resume note.
+        var promptCache: ClaudePromptCacheRecord? = nil
     }
 
     /// Reads the transcript for `sessionId` and rebuilds its timeline. In the
@@ -169,7 +172,8 @@ actor ClaudeSessionStore {
         var items = builder.finish()
         let omitted = max(0, items.count - limit)
         if omitted > 0 { items.removeFirst(omitted) }
-        return History(items: items, omitted: omitted, lastAssistantUuid: builder.lastAssistantUuid)
+        return History(items: items, omitted: omitted, lastAssistantUuid: builder.lastAssistantUuid,
+                       promptCache: builder.promptCache)
     }
 
     /// Cheap byte check before decoding: does the line declare one of the
@@ -345,6 +349,10 @@ private struct HistoryBuilder {
     private var toolRows: [String: Int] = [:]
     /// The most recent assistant message added — each user row's fork point.
     private(set) var lastAssistantUuid: String?
+    /// The prompt cache, followed through the conversation.
+    private(set) var promptCache: ClaudePromptCacheRecord?
+    /// When the prompt or tool results the next response answers were sent.
+    private var promptCacheRequestAt: Date?
 
     init(workspaceRoot: URL?) {
         self.workspaceRoot = workspaceRoot
@@ -355,6 +363,16 @@ private struct HistoryBuilder {
         guard let content = object["message"]?["content"] else { return }
 
         if object["type"]?.stringValue == "assistant" {
+            if let usage = object["message"]?["usage"], object["message"]?["model"]?.stringValue != "<synthetic>" {
+                let messageId = object["message"]?["id"]?.stringValue
+                if let updated = ClaudePromptCacheRecord.recording(
+                    promptCache, messageId: messageId, requestAt: promptCacheRequestAt,
+                    receivedAt: nil, timestamp: date, usage: usage
+                ) {
+                    if updated.messageId != promptCache?.messageId { promptCacheRequestAt = nil }
+                    promptCache = updated
+                }
+            }
             for (index, block) in (content.arrayValue ?? []).enumerated() {
                 addAssistantBlock(block, id: "history:\(uuid)#\(index)", uuid: uuid, date: date)
             }
@@ -363,6 +381,10 @@ private struct HistoryBuilder {
         }
 
         // User line: typed text, or the results of earlier tool calls.
+        if let date { promptCacheRequestAt = max(promptCacheRequestAt ?? date, date) }
+        if object["isCompactSummary"]?.boolValue == true, let date {
+            promptCache = (promptCache ?? ClaudePromptCacheRecord()).compacted(at: date)
+        }
         guard object["isMeta"]?.boolValue != true else { return }
         if let text = content.stringValue {
             addUserText(text, images: 0, id: "history:\(uuid)", uuid: uuid, date: date)

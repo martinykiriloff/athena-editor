@@ -397,15 +397,17 @@ extension AppState {
             }
             if self.claudeLastSessionId == nil { self.claudeLastSessionId = session.id }
             self.reloadClaudeBookmarks()
-            restored.append(.init(
-                id: UUID().uuidString,
-                kind: .notice(
-                    text: history.items.isEmpty
-                        ? "Resumed “\(session.displayTitle)”. Its earlier messages couldn't be read."
-                        : "Resumed “\(session.displayTitle)”.",
-                    level: history.items.isEmpty ? .warning : .info
-                )
-            ))
+            if self.claudePromptCache == nil { self.claudePromptCache = history.promptCache }
+            if history.items.isEmpty {
+                restored.append(.init(
+                    id: UUID().uuidString,
+                    kind: .notice(text: "Resumed “\(session.displayTitle)”. Its earlier messages couldn't be read.",
+                                  level: .warning)
+                ))
+            } else if let note = ClaudePromptCacheWindow(history.promptCache, now: Date()).resumeNote {
+                // The extension's note on resuming a conversation gone cold.
+                restored.append(.init(id: UUID().uuidString, kind: .notice(text: note, level: .info)))
+            }
             // Anything that arrived while loading (a message sent right
             // away, a launch error) stays after the restored history.
             self.claudeTimeline = restored + self.claudeTimeline
@@ -424,6 +426,8 @@ extension AppState {
         let attachments = fromComposer ? claudePendingAttachments : []
         let contexts = fromComposer ? claudePendingContexts : []
         guard !trimmed.isEmpty || !attachments.isEmpty || !contexts.isEmpty else { return }
+        // The request the next response answers, for the prompt-cache clock.
+        claudePromptCacheRequestAt = max(claudePromptCacheRequestAt ?? Date(), Date())
         if !claudeFirstRunBypassed {
             claudeFirstRunBypassed = true
             persistSetting(true, for: "claudeFirstRunBypassed")
@@ -1108,6 +1112,7 @@ extension AppState {
             handleClaudeHook(requestId: requestId, callbackId: callbackId, input: input)
 
         case .compacted(let trigger, let preTokens):
+            claudePromptCache = (claudePromptCache ?? ClaudePromptCacheRecord()).compacted(at: Date())
             appendClaudeItem(.init(id: UUID().uuidString,
                                    kind: .compaction(trigger: trigger, freedTokens: preTokens, summary: nil)))
 
@@ -1116,6 +1121,15 @@ extension AppState {
 
         case .thinkingTokens(let estimate):
             claudeThinkingTokenEstimate = estimate
+
+        case .promptCacheUsage(let messageId, let usage):
+            if let updated = ClaudePromptCacheRecord.recording(
+                claudePromptCache, messageId: messageId, requestAt: claudePromptCacheRequestAt,
+                receivedAt: Date(), timestamp: nil, usage: usage
+            ) {
+                if updated.messageId != claudePromptCache?.messageId { claudePromptCacheRequestAt = nil }
+                claudePromptCache = updated
+            }
 
         case .compactSummary(let text):
             if let index = claudeTimeline.lastIndex(where: { if case .compaction = $0.kind { return true }; return false }),
