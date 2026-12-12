@@ -76,6 +76,12 @@ struct ClaudeStyle {
     /// `--app-code-background`.
     var codeBackground: Color { isDark ? Color(hex: 0x2B2B2B) : Color(hex: 0x7F7F7F, opacity: 0.15) }
 
+    /// `--app-input-active-border` (inputOption.activeBorder).
+    var inputActiveBorder: Color { isDark ? Color(hex: 0x2488DB) : Color(hex: 0x005FB8) }
+
+    /// `--app-transparent-inner-border`: the permission buttons' hairline.
+    var transparentInnerBorder: Color { isDark ? Color.white.opacity(0.102) : Color.black.opacity(0.07) }
+
     /// The composer's focus ring and send button colour for a mode.
     func modeColor(_ mode: ClaudePermissionMode) -> Color? {
         switch mode {

@@ -222,11 +222,19 @@ actor ClaudeAgentService {
                 "decisionClassification": "user_temporary",
             ]
 
-        case .allowAlways(let suggestion):
+        case .allowAlways(let suggestions):
             payload = [
                 "behavior": "allow",
                 "updatedInput": request.input.foundationObject,
-                "updatedPermissions": [suggestion.raw.foundationObject],
+                "updatedPermissions": suggestions.map(\.raw.foundationObject),
+                "decisionClassification": "user_permanent",
+            ]
+
+        case .allowEditedAlways(let input, let suggestions):
+            payload = [
+                "behavior": "allow",
+                "updatedInput": input.foundationObject,
+                "updatedPermissions": suggestions.map(\.raw.foundationObject),
                 "decisionClassification": "user_permanent",
             ]
 
@@ -240,8 +248,9 @@ actor ClaudeAgentService {
         case .deny(let message):
             payload = [
                 "behavior": "deny",
-                "message": message ?? "The user declined this tool call.",
-                "interrupt": false,
+                "message": message ?? ClaudePermissionDecision.rejectedAndStop,
+                // A bare No stops the turn, as in the extension.
+                "interrupt": message == nil,
                 "decisionClassification": "user_reject",
             ]
         }

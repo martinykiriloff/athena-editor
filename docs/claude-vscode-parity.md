@@ -1,9 +1,14 @@
 # Claude panel ↔ Claude Code for VS Code: functional parity
 
-The Claude panel must do everything the Claude Code VS Code extension does.
-Visual design may differ; behaviour may not. This is the working list: one row
-per extension feature, its status in Athena, and the CLI control request it
-relies on (Athena drives the same `claude` CLI the extension does).
+The Claude panel must do everything the Claude Code VS Code extension does,
+and look the way it does: the same layout, wording, sizes and the Dark/Light
+Modern colours. This is the working list: one row per extension feature, its
+status in Athena, and the CLI control request it relies on (Athena drives the
+same `claude` CLI the extension does).
+
+Design is checked against extension 2.1.332's own webview (`index.js`,
+`index.css`), rendered headless with a fake host and compared with Athena's
+snapshot of the same conversation.
 
 Source of truth: extension 2.1.311 from Open VSX (`package.json` contributes,
 the webview's user-facing strings, the `subtype` control requests in
@@ -52,22 +57,26 @@ Status: ✅ done · 🟡 partial · ❌ missing · ➖ not applicable outside VS
 | Ctrl/⌘+Enter to send (setting) | ✅ | — |
 | Selection chip, "Ask Claude to edit…" | ✅ | — |
 | Model list from the CLI, model pill (effort, fast) | ✅ | `initialize` models, `set_model` |
-| Effort level per model (menu cycles; pill shows it), saved to user settings | ✅ (no drag control) | `update_settings`, `apply_flag_settings`, `get_settings` |
+| Effort level per model (menu cycles; pill shows it), saved to user settings | ✅ (the extension's slider in the mode, model and `/` menus) | `update_settings`, `apply_flag_settings`, `get_settings` |
 | Fast mode toggle, where the model supports it | ✅ | `/fast` |
 | Thinking toggle | ✅ | `set_max_thinking_tokens` |
 | Permission modes incl. **Don't ask**; the extension's availability rules and Shift+Tab cycle | ✅ | `set_permission_mode` |
 | Output styles picker (saved per project); build a custom style | ✅ (the extension's four steps, name rules, YAML quoting and file; Project `.claude/output-styles` or User (the CLI's `user_output_styles_dir`); never overwrites without Replace; refuses a project folder that links elsewhere; `reload_output_styles`, then switches to it and returns to the menu — checked live with claude 2.1.337) | `update_settings` localSettings |
 | Prompt suggestions: shown in the empty composer while idle, Tab takes it, cleared on send/restart | ✅ (Athena passes `--prompt-suggestions`; extension 2.1.311 leaves it unset, so the CLI sends none there. The CLI's `promptSuggestionEnabled: false` turns it off) | `prompt_suggestion` |
 | Voice dictation | 🟡 (mic button in the composer: tap to start or stop, hold to record and let go; ⌘D in the composer. The extension sends audio to claude.ai's own speech service, which has no public API; Athena uses macOS dictation instead, so the claude.ai sign-in isn't needed and the extension's silence and time limits don't apply) | claude.ai voice (needs sign-in) |
-| Context usage ring | ✅ | `get_context_usage` |
+| Context usage ring | ✅ (the extension's pie, shown above 50%; click compacts) | `get_context_usage` |
+| Prompt-cache clock in the footer: minutes left, red once cold; resumed sessions note the idle time | ✅ | transcript usage |
+| Footer: Add menu (upload, add context, browse the web), "/" button, model pill, mode button with the extension's icons and Shift+Tab hint, send/stop button in the mode's colour | ✅ | — |
 | Context usage breakdown by category; compact now | ✅ | `get_context_usage`, `/compact` |
 
 ## 4. Approvals
 
 | Feature | Status | Relies on |
 |---|---|---|
-| Permission card with the CLI's suggestions ("don't ask again", "allow access to …") | ✅ | `can_use_tool` |
-| Reject with a message | ✅ | — |
+| Permission card in the composer's place: the tool's own question ("Allow this bash command?", "Make this edit to math.js?"), 1 Yes / 2 Yes and don't ask again / 3 No, "Tell Claude what to do instead", Esc to cancel; digits, ↑ ↓, ↩, Esc; fold to the title; held back for 1.5 s after typing in the composer ("Waiting for permission…") | ✅ | `can_use_tool` |
+| "Don't ask again" worded from the CLI's suggestions ("Yes, allow npm test for this project (just you)"); the destination link (or ← →) cycles this project (just you) / all projects / this project (shared) / this session, remembered | ✅ | `updatedPermissions` |
+| Edit the Bash command before allowing it | ✅ | `updatedInput` |
+| Reject with a message; a plain No or Esc stops the turn with the extension's text | ✅ | deny `interrupt` |
 | Questions: several per request as tabs, option previews (markdown), "Type your answer…", Submit answers | ✅ | AskUserQuestion, `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT` |
 | Plan review: approve (auto mode / auto-accept / manual), keep planning | ✅ | ExitPlanMode |
 | Plan review: comment on selected plan text; comments sent with approval or keep planning | ✅ | `userFeedback`/`userComments`, deny message |

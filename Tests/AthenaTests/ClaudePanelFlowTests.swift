@@ -71,7 +71,7 @@ struct ClaudePanelFlowTests {
         #expect(review.proposal == "one\n2\nthree\n")
 
         state.claudeEditReview?.proposal = "one\nTWO, as the user wants it\nthree\n"
-        state.acceptClaudeEditReview(alwaysAllow: nil)
+        state.acceptClaudeEditReview(alwaysAllow: [])
         #expect(state.claudeEditReview == nil)
         #expect(state.claudePendingPermissions.isEmpty)
 

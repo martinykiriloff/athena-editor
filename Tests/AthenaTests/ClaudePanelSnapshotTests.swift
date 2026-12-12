@@ -31,7 +31,8 @@ struct ClaudePanelSnapshotTests {
         return state
     }
 
-    private func render<V: View>(_ view: V, state: AppState, name: String, size: CGSize = CGSize(width: 380, height: 760)) async throws {
+    private func render<V: View>(_ view: V, state: AppState, name: String, size: CGSize = CGSize(width: 380, height: 760),
+                                 settle: Int = 400) async throws {
         let host = NSHostingView(rootView: view.environment(state).frame(width: size.width, height: size.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -40,7 +41,7 @@ struct ClaudePanelSnapshotTests {
         window.appearance = NSAppearance(named: state.currentTheme.isDark ? .darkAqua : .aqua)
         window.makeKeyAndOrderFront(nil)
         let clock = ContinuousClock()
-        try await clock.sleep(until: clock.now.advanced(by: .milliseconds(400)))
+        try await clock.sleep(until: clock.now.advanced(by: .milliseconds(settle)))
         host.layoutSubtreeIfNeeded()
 
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
@@ -427,6 +428,41 @@ struct ClaudePanelSnapshotTests {
         try await render(ClaudePanel().island(), state: empty, name: "parity-empty", size: CGSize(width: 500, height: 900))
         empty.claudeFirstRunBypassed = true
         try await render(ClaudePanel().island(), state: empty, name: "parity-empty-tip", size: CGSize(width: 500, height: 900))
+    }
+
+    /// The harness's permission prompts (host.js `perm=bash|edit|write|fetch`),
+    /// at the bottom of the parity transcript.
+    @Test func parityPermissions() async throws {
+        func json(_ text: String) -> JSONValue { try! JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+        let fixtures: [(String, String, String, String)] = [
+            ("bash", "Bash", #"{"command":"npm test -- --watch=false","description":"Run the test suite"}"#,
+             #"[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"npm test:*"}],"behavior":"allow","destination":"localSettings"}]"#),
+            ("edit", "Edit", #"{"file_path":"/tmp/probe/math.js","old_string":"export function add(a, b) {\n  return a + b\n}","new_string":"export function add(a, b) {\n  return a + b\n}\n\nexport function subtract(a, b) {\n  return a - b\n}"}"#,
+             #"[{"type":"setMode","mode":"acceptEdits","destination":"session"}]"#),
+            ("write", "Write", ##"{"file_path":"/tmp/probe/notes.md","content":"# Notes\n\nSubtract and multiply were added.\n"}"##, "[]"),
+            ("fetch", "WebFetch", #"{"url":"https://example.com/docs","prompt":"Summarise the page"}"#,
+             #"[{"type":"addRules","rules":[{"toolName":"WebFetch","ruleContent":"domain:example.com"}],"behavior":"allow","destination":"localSettings"}]"#),
+        ]
+        for (name, tool, input, suggestions) in fixtures {
+            let state = makeState()
+            state.claudeSessionInfo = ClaudeSessionInfo()
+            let request = ClaudePermissionRequest(
+                id: "perm-1", toolUseId: "toolu_perm", toolName: tool, displayName: tool, input: json(input), reason: nil,
+                suggestions: (json(suggestions).arrayValue ?? []).enumerated().map {
+                    ClaudePermissionSuggestion(id: $0.offset, label: "", raw: $0.element)
+                }
+            )
+            var call = request.previewCall
+            call.status = .awaitingPermission
+            state.claudeTimeline = [
+                .init(id: "u", kind: .user(text: "Run the tests", attachments: [], contexts: [])),
+                .init(id: "toolu_perm", kind: .tool(call)),
+                .init(id: "permission:perm-1", kind: .permission(request)),
+            ]
+            state.claudePendingPermissions = [request]
+            try await render(ClaudePanel().island(), state: state, name: "parity-perm-\(name)",
+                             size: CGSize(width: 500, height: 700), settle: 900)
+        }
     }
 
     @Test func wordSuggestionBar() async throws {

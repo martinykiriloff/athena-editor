@@ -320,7 +320,7 @@ struct ClaudeSandboxNetworkPromptTests {
         guard case .permissionRequest(let request) = try #require(events.first) else {
             Issue.record("not a permission request"); return
         }
-        #expect(ClaudePermissionCard.question(for: request) == "Allow network connection to this host?")
+        #expect(ClaudePermissionPrompt(request: request).title == "Allow network connection to this host?")
         #expect(request.previewCall.displayName == "Network Access")
         #expect(request.previewCall.summary == "registry.npmjs.org")
     }

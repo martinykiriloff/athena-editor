@@ -731,7 +731,7 @@ extension AppState {
             updateClaudeToolCall(id: toolUseId) { call in
                 switch decision {
                 case .allowOnce, .allowAlways: call.status = .running
-                case .allowEdited(let input):
+                case .allowEdited(let input), .allowEditedAlways(let input, _):
                     call.status = .running
                     call.input = input
                 case .deny:                    call.status = .denied
@@ -740,9 +740,9 @@ extension AppState {
         }
 
         switch decision {
-        case .allowAlways(let suggestion):
+        case .allowAlways(let suggestions), .allowEditedAlways(_, let suggestions):
             // The CLI applies a `setMode` rule itself; the picker follows.
-            if let mode = request.mode(of: suggestion) { claudePermissionMode = mode }
+            if let mode = suggestions.lazy.compactMap(request.mode(of:)).first { claudePermissionMode = mode }
         default:
             break
         }
@@ -755,6 +755,25 @@ extension AppState {
 
         let service = claudeAgentService
         Task { await service.respond(to: request, decision: decision) }
+    }
+
+    /// The permission card's answer. An edit whose side-by-side review is
+    /// open is accepted as the review now stands, so changes made there
+    /// aren't lost.
+    func answerClaudePermissionCard(_ request: ClaudePermissionRequest, decision: ClaudePermissionDecision) {
+        if claudeEditReview?.requestId == request.id {
+            switch decision {
+            case .allowOnce:
+                acceptClaudeEditReview(alwaysAllow: [])
+                return
+            case .allowAlways(let suggestions):
+                acceptClaudeEditReview(alwaysAllow: suggestions)
+                return
+            default:
+                break
+            }
+        }
+        resolveClaudePermission(request, decision: decision)
     }
 
     /// Answers `ExitPlanMode`. Approval carries a `setMode` rule — the same
@@ -777,7 +796,7 @@ extension AppState {
             )
             let withEdits = claudePlanWithEdits(request)
             let approved = withEdits.replacingInput(Self.claudePlanApprovalInput(withEdits.input, comments: comments))
-            resolveClaudePermission(approved, decision: .allowAlways(suggestion: setMode))
+            resolveClaudePermission(approved, decision: .allowAlways(suggestions: [setMode]))
         }
     }
 
@@ -794,7 +813,7 @@ extension AppState {
 
     /// The extension's "keep planning" messages, word for word.
     nonisolated static func claudeKeepPlanningMessage(feedback: String, comments: [ClaudePlanComment]) -> String {
-        let rejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection: "
+        let rejected = ClaudePermissionDecision.rejectedPrefix
         let stayed = "User chose to stay in plan mode and continue planning"
         let typed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
         let head = typed.isEmpty ? stayed : "\(rejected) \(typed)"
@@ -956,7 +975,7 @@ extension AppState {
     /// Accepts the reviewed edit as it now stands. A proposal the user changed
     /// is sent as the tool's new input, and Claude is told on the next turn
     /// so it doesn't assume its own version landed.
-    func acceptClaudeEditReview(alwaysAllow suggestion: ClaudePermissionSuggestion?) {
+    func acceptClaudeEditReview(alwaysAllow suggestions: [ClaudePermissionSuggestion]) {
         guard let review = claudeEditReview,
               let request = claudePendingPermissions.first(where: { $0.id == review.requestId })
         else {
@@ -969,7 +988,7 @@ extension AppState {
             return
         }
         guard review.isModified else {
-            resolveClaudePermission(request, decision: suggestion.map { .allowAlways(suggestion: $0) } ?? .allowOnce)
+            resolveClaudePermission(request, decision: suggestions.isEmpty ? .allowOnce : .allowAlways(suggestions: suggestions))
             return
         }
 
@@ -979,8 +998,8 @@ extension AppState {
             "(Note: I changed your proposed edit to \(path) before accepting it, so the file "
             + "holds my version rather than yours. Re-read it before editing it again.)"
         )
-        if let suggestion {
-            resolveClaudePermission(request.replacingInput(input), decision: .allowAlways(suggestion: suggestion))
+        if !suggestions.isEmpty {
+            resolveClaudePermission(request.replacingInput(input), decision: .allowAlways(suggestions: suggestions))
         } else {
             resolveClaudePermission(request, decision: .allowEdited(input: input))
         }
@@ -993,7 +1012,7 @@ extension AppState {
             claudeEditReview = nil
             return
         }
-        resolveClaudePermission(request, decision: .deny(message: message))
+        resolveClaudePermission(request, decision: .denied(saying: message))
     }
 
     // MARK: - Context attachments

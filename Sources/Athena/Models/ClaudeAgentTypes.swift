@@ -673,11 +673,187 @@ struct ClaudePermissionSuggestion: Identifiable, Sendable, Equatable {
 
 enum ClaudePermissionDecision: Sendable, Equatable {
     case allowOnce
-    case allowAlways(suggestion: ClaudePermissionSuggestion)
+    /// Allow, and save these rules (the CLI's suggestions, sent back as
+    /// `updatedPermissions`) so the same call isn't asked about again.
+    case allowAlways(suggestions: [ClaudePermissionSuggestion])
+    /// Allow with an edited input, and save these rules.
+    case allowEditedAlways(input: JSONValue, suggestions: [ClaudePermissionSuggestion])
     /// Allow with the tool input replaced — an edit the user changed before
     /// accepting, or `AskUserQuestion` with its answers filled in.
     case allowEdited(input: JSONValue)
+    /// Deny. With no message the extension's "STOP … and wait" text is sent
+    /// and the turn is interrupted, as when the user presses No or Esc.
     case deny(message: String?)
+
+    /// The extension's denial texts, word for word.
+    static let rejectedPrefix = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection: "
+    static let rejectedAndStop = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+    /// No with what the user typed in "Tell Claude what to do instead", or
+    /// a plain No (which also stops the turn) when they typed nothing.
+    static func denied(saying text: String?) -> ClaudePermissionDecision {
+        let typed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // The extension joins them with a space after the prefix's own.
+        return .deny(message: typed.isEmpty ? nil : "\(rejectedPrefix) \(typed)")
+    }
+}
+
+// MARK: - Permission prompt wording
+
+/// Where an "always allow" rule is saved — the extension's destinations.
+enum ClaudePermissionDestination: String, CaseIterable, Sendable {
+    case localSettings, userSettings, projectSettings, session, cliArg
+
+    /// The underlined words in "Yes, allow npm test for this project (just you)".
+    var label: String {
+        switch self {
+        case .localSettings:   return "this project (just you)"
+        case .userSettings:    return "all projects"
+        case .projectSettings: return "this project (shared)"
+        case .session:         return "this session"
+        case .cliArg:          return "startup options"
+        }
+    }
+
+    /// The link's tooltip.
+    var hint: String {
+        switch self {
+        case .localSettings:   return "Saves to .claude/settings.local.json (gitignored)"
+        case .userSettings:    return "Saves to ~/.claude/settings.json"
+        case .projectSettings: return "Saves to .claude/settings.json (shared with team)"
+        case .session:         return "Only for this session (not saved)"
+        case .cliArg:          return "From options set when the session started"
+        }
+    }
+
+    /// The order a click (or ← →) steps through.
+    static let cycle: [ClaudePermissionDestination] = [.localSettings, .userSettings, .projectSettings, .session]
+
+    /// The next destination `step` places along the cycle.
+    func stepped(_ step: Int) -> ClaudePermissionDestination {
+        let cycle = Self.cycle
+        guard let index = cycle.firstIndex(of: self) else { return cycle[0] }
+        return cycle[((index + step) % cycle.count + cycle.count) % cycle.count]
+    }
+
+    /// The UserDefaults key the last choice is kept under (the extension's
+    /// localStorage key).
+    static let storageKey = "claude-vscode-permission-destination"
+
+    /// The destination a new prompt starts on: the last one chosen, else the
+    /// broadest one the CLI suggested, else this session.
+    static func initial(stored: String?, suggestions: [ClaudePermissionSuggestion]) -> ClaudePermissionDestination {
+        if let stored, let destination = ClaudePermissionDestination(rawValue: stored), cycle.contains(destination) {
+            return destination
+        }
+        let rank: [ClaudePermissionDestination] = [.userSettings, .projectSettings, .localSettings, .session, .cliArg]
+        let suggested = suggestions
+            .compactMap { $0.raw["destination"]?.stringValue.flatMap(ClaudePermissionDestination.init(rawValue:)) }
+            .min { (rank.firstIndex(of: $0) ?? 99) < (rank.firstIndex(of: $1) ?? 99) }
+        return suggested ?? .session
+    }
+}
+
+/// The text of the "2" option, in pieces: plain words, a granted rule or
+/// directory (whose tooltip is the full rule), and the destination link.
+enum ClaudeSaveLabelPart: Sendable, Equatable {
+    case text(String)
+    case grant(label: String, full: String)
+    case destination
+}
+
+extension ClaudePermissionRequest {
+    /// The suggestions the "2" option sends: every suggestion, saved to
+    /// `destination` — except that a mode change is dropped when there are
+    /// rules to save, and keeps its own destination otherwise.
+    func savedSuggestions(destination: ClaudePermissionDestination) -> [ClaudePermissionSuggestion] {
+        let hasRules = suggestions.contains {
+            $0.raw["type"]?.stringValue == "addRules" && !($0.raw["rules"]?.arrayValue ?? []).isEmpty
+        }
+        return suggestions.compactMap { suggestion in
+            let isMode = suggestion.raw["type"]?.stringValue == "setMode"
+            if isMode { return hasRules ? nil : suggestion }
+            guard var object = suggestion.raw.objectValue else { return suggestion }
+            object["destination"] = .string(destination.rawValue)
+            return ClaudePermissionSuggestion(id: suggestion.id, label: suggestion.label, raw: .object(object))
+        }
+    }
+
+    /// The "2" option's wording, as the extension builds it from the
+    /// suggestions ("Yes, allow npm test for this project (just you)").
+    var saveLabel: [ClaudeSaveLabelPart] {
+        let fallback: [ClaudeSaveLabelPart] = [.text("Yes, and don't ask again")]
+        guard !suggestions.isEmpty else { return fallback }
+
+        var rules: [(label: String, full: String)] = []
+        var directories: [(label: String, full: String)] = []
+        var modeChange: String?
+        for suggestion in suggestions {
+            let raw = suggestion.raw
+            switch raw["type"]?.stringValue {
+            case "addRules":
+                for rule in raw["rules"]?.arrayValue ?? [] {
+                    let tool = rule["toolName"]?.stringValue ?? toolName
+                    if let content = rule["ruleContent"]?.stringValue, !content.isEmpty {
+                        if content.hasSuffix(":*"), content.count > 2 {
+                            rules.append((String(content.dropLast(2)), content))
+                        } else if content.count > 20 {
+                            rules.append((String(content.prefix(17)) + "…", content))
+                        } else {
+                            rules.append((content, content))
+                        }
+                    } else {
+                        rules.append((tool, tool))
+                    }
+                }
+            case "addDirectories":
+                for directory in (raw["directories"]?.arrayValue ?? []).compactMap(\.stringValue) {
+                    let name = directory.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? directory
+                    directories.append((Self.middleTruncated(name, keep: 32) + "/", directory))
+                }
+            case "setMode":
+                modeChange = raw["mode"]?.stringValue
+            default:
+                break
+            }
+        }
+
+        if rules.isEmpty, directories.isEmpty, let modeChange {
+            switch modeChange {
+            case "acceptEdits": return [.text("Yes, allow all edits this session")]
+            case "default":     return [.text("Yes, return to normal mode")]
+            default:            return fallback
+            }
+        }
+
+        let directoryPart: ClaudeSaveLabelPart? = directories.isEmpty ? nil
+            : directories.count == 1 ? .grant(label: directories[0].label, full: directories[0].full)
+            : .grant(label: "\(directories.count) directories", full: directories.map(\.full).joined(separator: "\n"))
+        let destination: [ClaudeSaveLabelPart] = [.text(" for "), .destination]
+        let access: [ClaudeSaveLabelPart] = directoryPart.map { [.text(", and access to "), $0] } ?? []
+
+        if let first = rules.first {
+            var parts: [ClaudeSaveLabelPart] = [.text("Yes, allow "), .grant(label: first.label, full: first.full)]
+            if rules.count == 2 {
+                parts += [.text(" and "), .grant(label: rules[1].label, full: rules[1].full)]
+            } else if rules.count > 2 {
+                parts += [.text(" and "), .grant(label: "\(rules.count - 1) more",
+                                                  full: rules.dropFirst().map(\.full).joined(separator: "\n"))]
+            }
+            return parts + destination + access
+        }
+        if let directoryPart {
+            return [.text("Yes, allow access to "), directoryPart] + destination
+                + (modeChange == "acceptEdits" ? [.text(", and all edits this session")] : [])
+        }
+        return fallback
+    }
+
+    /// `text` cut to `keep` characters at each end around an ellipsis.
+    private static func middleTruncated(_ text: String, keep: Int) -> String {
+        guard text.count > keep * 2 else { return text }
+        return String(text.prefix(keep)) + "…" + String(text.suffix(keep))
+    }
 }
 
 // MARK: - Session metadata
@@ -1772,5 +1948,96 @@ struct ClaudeMarketplace: Identifiable, Sendable, Equatable {
 
     static func list(_ json: JSONValue?) -> [ClaudeMarketplace] {
         (json?.arrayValue ?? []).compactMap(ClaudeMarketplace.init(json:))
+    }
+}
+
+// MARK: - Permission prompt content
+
+/// What the permission card says about a request — each tool's own
+/// wording in the extension ("Allow this bash command?", "Make this edit to
+/// math.js?"), else "Do you want to proceed with <tool>?" and its input.
+struct ClaudePermissionPrompt: Sendable, Equatable {
+    /// The bold title, with `path` set in the monospaced font between
+    /// `lead` and `tail`.
+    var lead: String
+    var path: String? = nil
+    var tail: String = ""
+    /// Monospaced lines: the command, URL, query or host.
+    var inputs: [String] = []
+    /// The command can be edited before it is approved (Bash, PowerShell).
+    var editsCommand = false
+    /// The Skill tool's line under the title.
+    var note: String? = nil
+    /// Secondary lines: the command's description, a skill's arguments.
+    var descriptions: [String] = []
+    /// No wording of its own: the input is shown as JSON under "Details".
+    var showsDetails = false
+
+    /// The title as plain text.
+    var title: String { lead + (path.map { " " + $0 } ?? "") + tail }
+
+    init(lead: String, path: String? = nil, tail: String = "") {
+        self.lead = lead
+        self.path = path
+        self.tail = tail
+    }
+
+    init(request: ClaudePermissionRequest, skillDescription: (String) -> String? = { _ in nil }) {
+        let input = request.input
+        let fileName = (input["file_path"]?.stringValue ?? "").split(separator: "/").last.map(String.init) ?? ""
+        let path = input["path"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+
+        switch request.toolName {
+        case "Bash", "PowerShell":
+            self.init(lead: "Allow this \(request.toolName == "Bash" ? "bash" : "PowerShell") command?")
+            inputs = [input["command"]?.stringValue ?? ""]
+            editsCommand = true
+            if let description = input["description"]?.stringValue, !description.isEmpty {
+                descriptions = [description]
+            }
+        case "Read":
+            self.init(lead: "Allow reading from", path: fileName, tail: "?")
+        case "Write":
+            self.init(lead: "Allow write to", path: fileName, tail: "?")
+        case "Edit":
+            self.init(lead: "Make this edit to", path: fileName, tail: "?")
+        case "Glob":
+            self = path.map { Self(lead: "Allow glob search in", path: $0, tail: "?") } ?? Self(lead: "Allow this glob command")
+        case "Grep":
+            self = path.map { Self(lead: "Allow grep in", path: $0, tail: "?") } ?? Self(lead: "Allow this grep command")
+        case "Search":
+            self = path.map { Self(lead: "Allow searching in", path: $0, tail: "?") } ?? Self(lead: "Allow this search")
+        case "WebFetch":
+            self.init(lead: "Allow fetching this URL?")
+            inputs = [input["url"]?.stringValue ?? ""]
+        case "WebSearch":
+            self.init(lead: "Allow searching for this query?")
+            inputs = [input["query"]?.stringValue ?? ""]
+            var domains: [String] = []
+            if let allowed = input["allowed_domains"]?.arrayValue?.compactMap(\.stringValue), !allowed.isEmpty {
+                domains.append("Allowed: " + allowed.joined(separator: ", "))
+            }
+            if let blocked = input["blocked_domains"]?.arrayValue?.compactMap(\.stringValue), !blocked.isEmpty {
+                domains.append("Blocked: " + blocked.joined(separator: ", "))
+            }
+            if !domains.isEmpty { inputs.append(domains.joined(separator: " · ")) }
+        case "SandboxNetworkAccess":
+            self.init(lead: "Allow network connection to this host?")
+            inputs = [input["host"]?.stringValue ?? ""]
+        case "Skill":
+            let name = (input["skill"]?.stringValue ?? "").replacingOccurrences(of: "^/", with: "", options: .regularExpression)
+            self.init(lead: "Use skill", path: "/" + name, tail: "?")
+            note = "Claude may use instructions, code, or files from this skill."
+            if request.reason == nil, let description = skillDescription(name), !description.isEmpty {
+                descriptions.append(description)
+            }
+            if let args = input["args"]?.stringValue, !args.isEmpty {
+                descriptions.append("Arguments: " + args)
+            }
+        default:
+            self.init(lead: "Do you want to proceed with", path: nil, tail: "")
+            self.tail = " \(request.toolName)?"
+            showsDetails = !(input.objectValue ?? [:]).isEmpty
+        }
     }
 }

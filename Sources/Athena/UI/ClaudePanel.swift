@@ -456,15 +456,9 @@ struct ClaudePanel: View {
                     ClaudePlanCard(plan: plan) { decision in
                         appState.resolveClaudePlan(request, decision: decision)
                     }
-                } else {
-                    ClaudePermissionCard(
-                        request: request,
-                        onDecision: { decision in appState.resolveClaudePermission(request, decision: decision) },
-                        onReview: request.previewCall.isMutating
-                            ? { appState.openClaudeEditReview(for: request) }
-                            : nil
-                    )
                 }
+                // Other prompts take the composer's place (`permissionCard`);
+                // the tool row above shows what is being asked about.
             }
             .padding(.horizontal, -appState.sf(10))
 
@@ -507,7 +501,21 @@ struct ClaudePanel: View {
         VStack(spacing: 0) {
             todoBar
             queueBar
-            inputCard
+            if let request = activePermission, !typingHold {
+                permissionCard(request)
+            } else {
+                if activePermission != nil {
+                    // Typing holds the prompt back, so a keystroke meant for
+                    // the composer can't answer it.
+                    Text("Waiting for permission…")
+                        .font(.system(size: appState.sf(13)))
+                        .foregroundStyle(appState.claudeStyle.secondaryForeground)
+                        .frame(maxWidth: appState.sf(680), alignment: .leading)
+                        .padding(.horizontal, appState.sf(16))
+                        .padding(.bottom, appState.sf(6))
+                }
+                inputCard
+            }
         }
         .overlay(alignment: .topLeading) {
             let suggestions = wordSuggestions
@@ -567,6 +575,54 @@ struct ClaudePanel: View {
             .padding(.horizontal, appState.sf(10))
             .padding(.top, appState.sf(6))
         }
+    }
+
+    // MARK: Permission card
+
+    /// When the composer's text last changed — as the extension keeps it:
+    /// cleared text that has been left alone doesn't count.
+    @State private var lastTypedAt: ContinuousClock.Instant?
+    /// True for 1.5 s after a keystroke in the composer: a permission prompt
+    /// waits until then.
+    @State private var typingHold = false
+
+    private func noteTyping(_ text: String) {
+        let clock = ContinuousClock()
+        let now = clock.now
+        let recent = lastTypedAt.map { now - $0 < .milliseconds(1500) } ?? false
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || recent else {
+            lastTypedAt = nil
+            typingHold = false
+            return
+        }
+        lastTypedAt = now
+        typingHold = true
+        Task { @MainActor in
+            try? await clock.sleep(until: now + .milliseconds(1500))
+            if lastTypedAt == now { typingHold = false }
+        }
+    }
+
+    /// The first tool approval waiting — questions and plans keep their own
+    /// cards in the conversation.
+    private var activePermission: ClaudePermissionRequest? {
+        appState.claudePendingPermissions.first { $0.questions == nil && $0.plan == nil }
+    }
+
+    /// As in the extension, a permission prompt stands where the composer was
+    /// until it is answered.
+    private func permissionCard(_ request: ClaudePermissionRequest) -> some View {
+        ClaudePermissionCard(
+            request: request,
+            onDecision: { decision in appState.answerClaudePermissionCard(request, decision: decision) },
+            // Athena's side-by-side review stands in for VS Code's diff tab;
+            // the title brings it back once closed.
+            onReview: request.previewCall.isMutating ? { appState.openClaudeEditReview(for: request) } : nil
+        )
+        .id(request.id)
+        .frame(maxWidth: appState.sf(680))
+        .padding(.horizontal, appState.sf(16))
+        .padding(.bottom, appState.sf(16))
     }
 
     // MARK: Input card
@@ -780,7 +836,8 @@ struct ClaudePanel: View {
             .lineSpacing(appState.sf(3.5))
             .lineLimit(1...9)
             .focused($inputFocused)
-            .onChange(of: inputText) { _, _ in
+            .onChange(of: inputText) { _, text in
+                noteTyping(text)
                 selectedCompletionIndex = 0
                 if mentionToken != nil { appState.refreshClaudeMentionIndex() }
                 appState.refreshClaudeWordModel()

@@ -232,12 +232,12 @@ struct ClaudeEditReviewView: View {
                 }
                 if let modeSuggestion {
                     Button(modeSuggestion.label) {
-                        appState.acceptClaudeEditReview(alwaysAllow: modeSuggestion)
+                        appState.acceptClaudeEditReview(alwaysAllow: [modeSuggestion])
                     }
                     .help("Accept, and stop asking before edits for the rest of this session")
                 }
                 Button(review.isModified ? "Accept with my changes" : "Accept") {
-                    appState.acceptClaudeEditReview(alwaysAllow: nil)
+                    appState.acceptClaudeEditReview(alwaysAllow: [])
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
