@@ -59,7 +59,8 @@ struct ClaudeModelModeTests {
         state.cycleClaudeEffort()
         #expect(state.claudeEffortLevel == "low")
         let effort = state.claudeCommandMenuItems.first { $0.kind == .action(.effort) }
-        #expect(effort?.label == "Effort (Low)")
+        #expect(effort?.label == "Effort")
+        #expect(effort?.labelSuffix == "(Low)")
     }
 
     @Test func effortAndFastModeOnlyWhereSupported() {

@@ -72,7 +72,7 @@ struct ClaudeModeButton: View {
 
 /// "Modes": each mode with its description, a check on the current one,
 /// then Effort when the model takes it.
-private struct ClaudeModeMenu: View {
+struct ClaudeModeMenu: View {
     @Environment(AppState.self) private var appState
     let close: () -> Void
     @State private var hovered: ClaudePermissionMode?
@@ -156,13 +156,14 @@ private struct ClaudeModeMenu: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Group {
-                    if selected {
-                        ClaudeIconView(icon: .check, size: appState.sf(16))
-                            .foregroundStyle(active)
+                // The column stays when empty, so every description wraps alike.
+                Color.clear
+                    .frame(width: appState.sf(16), height: appState.sf(16))
+                    .overlay {
+                        if selected {
+                            ClaudeIconView(icon: .check, size: appState.sf(16)).foregroundStyle(active)
+                        }
                     }
-                }
-                .frame(width: appState.sf(16))
             }
             .padding(.horizontal, appState.sf(8))
             .padding(.vertical, appState.sf(4))

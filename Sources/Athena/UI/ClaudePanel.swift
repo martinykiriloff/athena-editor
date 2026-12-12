@@ -16,6 +16,12 @@ struct ClaudePanel: View {
     @State private var isDropTargeted: Bool = false
     /// Bumped by the command menu to open these pickers.
     @State private var modelMenuRequest = 0
+    /// The command menu opened by its button, with its own filter field.
+    @State private var commandMenuOpen = false
+    @State private var commandMenuFilter = ""
+    @State private var commandMenuIndex = 0
+    @State private var inputCardWidth: CGFloat = 0
+    @State private var modelMenuOpen = false
     @FocusState private var inputFocused: Bool
     @Environment(\.openSettings) private var openSettings
 
@@ -499,14 +505,6 @@ struct ClaudePanel: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
-            if let completion = activeCompletion {
-                CompletionList(
-                    completion: completion,
-                    selectedIndex: selectedCompletionIndex,
-                    onSelect: accept
-                )
-                Divider()
-            }
             todoBar
             queueBar
             inputCard
@@ -591,10 +589,12 @@ struct ClaudePanel: View {
                 }
             ClaudeComposerFooter(
                 canSend: canSubmit,
-                modelMenuRequest: modelMenuRequest,
+                onModelMenu: { modelMenuOpen.toggle() },
                 onCommandMenu: {
-                    inputText = inputText.hasPrefix("/") ? "" : "/"
-                    inputFocused = true
+                    if inputText.hasPrefix("/") { inputText = "" }
+                    commandMenuFilter = ""
+                    commandMenuIndex = 0
+                    commandMenuOpen.toggle()
                 },
                 onAttachFile: presentAttachmentPicker,
                 onInsert: { text in
@@ -613,9 +613,89 @@ struct ClaudePanel: View {
         .overlay(shape.strokeBorder(inputFocused ? ring : style.inputBorder, lineWidth: 1))
         .background(shape.stroke(ring.opacity(inputFocused ? 0.12 : 0), lineWidth: appState.sf(6)))
         .shadow(color: .black.opacity(0.1), radius: appState.sf(1), y: appState.sf(1))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { inputCardWidth = $0 }
+        // Typing "/" or "@": the menu floats 8pt above the box, as wide.
+        .overlay(alignment: .top) {
+            if let completion = activeCompletion {
+                let gap = appState.sf(8)
+                typedMenu(completion)
+                    .padding(.horizontal, 1)
+                    .alignmentGuide(.top) { $0[.bottom] + gap }
+            }
+        }
+        // The button's menu, with its filter field.
+        .claudePopup(isPresented: $commandMenuOpen, width: max(inputCardWidth - 2, 0), alignsLeading: true) {
+            buttonMenu.environment(appState)
+        }
+        .claudePopup(isPresented: $modelMenuOpen, width: max(inputCardWidth - 2, 0), alignsLeading: true) {
+            ClaudeModelMenu { modelMenuOpen = false; inputFocused = true }
+                .environment(appState)
+        }
+        .onChange(of: modelMenuRequest) { _, _ in modelMenuOpen = true }
         .frame(maxWidth: appState.sf(680))
         .padding(.horizontal, appState.sf(16))
         .padding(.bottom, appState.sf(16))
+    }
+
+    private func typedMenu(_ completion: CompletionKind) -> some View {
+        let content: ClaudeCommandMenuView.Content
+        switch completion {
+        case .menu(let items):     content = .menu(items)
+        case .files(let items, _): content = .files(items)
+        }
+        return ClaudeCommandMenuView(
+            content: content,
+            selectedIndex: selectedCompletionIndex,
+            onHover: { selectedCompletionIndex = $0 },
+            onSelectItem: { accept(.menuItem($0)) },
+            onSelectFile: { accept(.file($0)) }
+        )
+    }
+
+    private var buttonMenuItems: [ClaudeMenuItem] {
+        ClaudeCommandMenu.filter(appState.claudeCommandMenuItems, query: commandMenuFilter)
+    }
+
+    private var buttonMenu: some View {
+        ClaudeCommandMenuView(
+            content: .menu(buttonMenuItems),
+            selectedIndex: commandMenuIndex,
+            filter: Binding(get: { commandMenuFilter }, set: { commandMenuFilter = $0; commandMenuIndex = 0 }),
+            onHover: { commandMenuIndex = $0 },
+            onSelectItem: pickFromButtonMenu,
+            onSelectFile: { _ in },
+            onFilterKey: { key in
+                let items = buttonMenuItems
+                switch key {
+                case .upArrow, .downArrow:
+                    guard !items.isEmpty else { return .handled }
+                    commandMenuIndex = (commandMenuIndex + (key == .upArrow ? -1 : 1) + items.count) % items.count
+                case .return, .tab:
+                    if items.indices.contains(commandMenuIndex) { pickFromButtonMenu(items[commandMenuIndex]) }
+                case .escape:
+                    commandMenuOpen = false
+                    inputFocused = true
+                default:
+                    return .ignored
+                }
+                return .handled
+            }
+        )
+    }
+
+    /// A pick from the button's menu: switches and Effort keep it open, as
+    /// in the extension; a command goes to the input.
+    private func pickFromButtonMenu(_ item: ClaudeMenuItem) {
+        switch item.kind {
+        case .command(let command):
+            commandMenuOpen = false
+            inputText = command.argumentHint.isEmpty ? command.trigger : command.trigger + " "
+            inputFocused = true
+        case .action(let action):
+            if !item.keepsMenuOpen { commandMenuOpen = false }
+            commandMenuFilter = ""
+            perform(action)
+        }
     }
 
     // MARK: Queue
@@ -907,8 +987,8 @@ struct ClaudePanel: View {
                 // straight away; commands without arguments send as-is.
                 inputText = command.argumentHint.isEmpty ? command.trigger : command.trigger + " "
             case .action(let action):
-                // Switches keep the menu open, as in the extension.
-                if item.isOn == nil { inputText = "" }
+                // Switches and Effort keep the menu open, as in the extension.
+                if !item.keepsMenuOpen { inputText = "" }
                 perform(action)
             }
 
@@ -955,125 +1035,6 @@ struct ClaudePanel: View {
 
         guard panel.runModal() == .OK else { return }
         appState.addClaudeAttachments(panel.urls)
-    }
-}
-
-// MARK: - CompletionList
-
-/// The `/command` and `@file` picker shown above the composer.
-private struct CompletionList: View {
-    @Environment(AppState.self) private var appState
-
-    let completion: ClaudePanel.CompletionKind
-    let selectedIndex: Int
-    let onSelect: (ClaudePanel.CompletionChoice) -> Void
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    switch completion {
-                    case .menu(let items):
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            if index == 0 || items[index - 1].section != item.section {
-                                sectionHeader(item.section.title)
-                            }
-                            menuRow(item, isSelected: index == selectedIndex)
-                                .id(item.id)
-                        }
-                    case .files(let entries, _):
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            fileRow(entry, isSelected: index == selectedIndex)
-                                .id(entry.id)
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: appState.sf(260))
-            .background(Color(nsColor: .controlBackgroundColor))
-            .onChange(of: selectedIndex) { _, _ in
-                guard let id = selectedId else { return }
-                proxy.scrollTo(id, anchor: .center)
-            }
-        }
-    }
-
-    private var selectedId: String? {
-        switch completion {
-        case .menu(let items): return items.indices.contains(selectedIndex) ? items[selectedIndex].id : nil
-        case .files(let items, _): return items.indices.contains(selectedIndex) ? items[selectedIndex].id : nil
-        }
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.system(size: appState.sf(9), weight: .semibold))
-            .tracking(0.5)
-            .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, appState.sf(10))
-            .padding(.top, appState.sf(6))
-            .padding(.bottom, appState.sf(2))
-    }
-
-    private func menuRow(_ item: ClaudeMenuItem, isSelected: Bool) -> some View {
-        Button {
-            onSelect(.menuItem(item))
-        } label: {
-            HStack(spacing: appState.sf(8)) {
-                Text(item.label)
-                    .font(.system(size: appState.sf(11), design: isCommand(item) ? .monospaced : .default))
-                    .foregroundStyle(.primary)
-                    .layoutPriority(1)
-                Text(item.detail)
-                    .font(.system(size: appState.sf(10)))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if let on = item.isOn {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: appState.sf(10)))
-                        .foregroundStyle(on ? Color.accentColor : Color.secondary)
-                        .accessibilityLabel(on ? "On" : "Off")
-                }
-            }
-            .padding(.horizontal, appState.sf(10))
-            .padding(.vertical, appState.sf(4))
-            .contentShape(Rectangle())
-            .background(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func isCommand(_ item: ClaudeMenuItem) -> Bool {
-        if case .command = item.kind { return true }
-        return item.label.hasPrefix("/")
-    }
-
-    private func fileRow(_ entry: QuickOpenEntry, isSelected: Bool) -> some View {
-        Button {
-            onSelect(.file(entry))
-        } label: {
-            HStack(spacing: appState.sf(8)) {
-                Image(systemName: entry.file.isDirectory ? "folder" : "doc")
-                    .font(.system(size: appState.sf(10)))
-                    .foregroundStyle(.secondary)
-                Text(entry.file.isDirectory ? entry.name + "/" : entry.name)
-                    .font(.system(size: appState.sf(11)))
-                    .foregroundStyle(.primary)
-                Text(entry.relativePath)
-                    .font(.system(size: appState.sf(9.5)))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, appState.sf(10))
-            .padding(.vertical, appState.sf(4))
-            .contentShape(Rectangle())
-            .background(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
-        }
-        .buttonStyle(.plain)
     }
 }
 

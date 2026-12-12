@@ -13,8 +13,7 @@ struct ClaudeComposerFooter: View {
 
     /// There is something to send.
     let canSend: Bool
-    /// Bump to open the model picker (the command menu's Switch model).
-    let modelMenuRequest: Int
+    let onModelMenu: () -> Void
     let onCommandMenu: () -> Void
     let onAttachFile: () -> Void
     let onInsert: (String) -> Void
@@ -29,7 +28,7 @@ struct ClaudeComposerFooter: View {
             if !appState.claudeAgentTasks.isEmpty {
                 ClaudeAgentPill()
             }
-            ClaudeModelPill(openRequest: modelMenuRequest)
+            ClaudeModelPill(action: onModelMenu)
             Spacer(minLength: 0)
             ClaudeModeButton()
             ClaudeSendButton(canSend: canSend, onSend: onSend)
@@ -158,25 +157,15 @@ private struct ClaudeAddMenuRow: View {
 /// model picker.
 private struct ClaudeModelPill: View {
     @Environment(AppState.self) private var appState
-    let openRequest: Int
+    let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
-        ClaudePickerButton(
-            header: "Model",
-            options: appState.claudeModels.map {
-                ClaudePickerOption(id: $0.id, title: $0.name, detail: $0.detail, icon: $0.icon)
-            },
-            selection: appState.claudeModel.id,
-            opensUpward: true,
-            help: "Switch model",
-            openRequest: openRequest,
-            customTrigger: { _ in AnyView(pill) }
-        ) { id in
-            appState.setClaudeModel(appState.claudeModels.first { $0.id == id } ?? .option(id: id))
-        }
-        .onHover { isHovered = $0 }
-        .padding(.leading, appState.sf(6))
+        Button(action: action) { pill }
+            .buttonStyle(.plain)
+            .onHover { isHovered = $0 }
+            .help("Switch model")
+            .padding(.leading, appState.sf(6))
     }
 
     private var pill: some View {

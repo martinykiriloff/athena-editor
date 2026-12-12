@@ -51,6 +51,18 @@ struct ClaudeCommandMenuTests {
         #expect(ClaudeCommandMenu.filter(items(), query: "zzz").isEmpty)
     }
 
+    /// The extension's order within its sections, and New / Resume
+    /// conversation only once a filter is typed.
+    @Test func itemsInTheExtensionsOrder() {
+        let shown = ClaudeCommandMenu.filter(items(), query: "")
+        #expect(shown.filter { $0.section == .context }.map(\.label) == [
+            "Attach file…", "Mention file from this project…", "Clear conversation", "Rewind", "Bookmarks",
+            "Export conversation",
+        ])
+        #expect(shown.filter { $0.section == .settings }.map(\.label) == ["Switch account", "General config…", "Focus view"])
+        #expect(ClaudeCommandMenu.filter(items(), query: "resume").map(\.label) == ["Resume conversation"])
+    }
+
     // MARK: Actions
 
     private func makeState() -> AppState {

@@ -249,6 +249,8 @@ struct ClaudeModelOption: Identifiable, Sendable, Equatable, Codable {
     var effortLevels: [String]? = nil
     var supportsFastMode: Bool? = nil
     var supportsAutoMode: Bool? = nil
+    /// Thinking can be turned off for it: the menu's Thinking switch.
+    var supportsThinkingOff: Bool? = nil
 
     /// "Sonnet 5.5" for a model id such as `claude-sonnet-5-5`, as the
     /// extension names the model it was served: family and version, " Fast"
@@ -291,6 +293,7 @@ struct ClaudeModelOption: Identifiable, Sendable, Equatable, Codable {
                 : nil
             option.supportsFastMode = model["supportsFastMode"]?.boolValue ?? false
             option.supportsAutoMode = model["supportsAutoMode"]?.boolValue ?? false
+            option.supportsThinkingOff = model["supportsThinkingOff"]?.boolValue
             return option
         }
     }

@@ -69,7 +69,8 @@ struct ClaudeChromeTests {
         #expect(!labels(false).contains("Claude in Chrome"))
         let shown = labels(true)
         let chrome = try? #require(shown.firstIndex(of: "Claude in Chrome"))
-        #expect(chrome == shown.firstIndex(of: "Sandbox").map { $0 + 1 })
+        // Last in Customize, as in the extension.
+        #expect(chrome == shown.firstIndex(of: "Open Claude in Terminal").map { $0 + 1 })
     }
 
     @Test func browserMentions() {

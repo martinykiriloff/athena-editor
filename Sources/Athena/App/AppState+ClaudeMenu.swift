@@ -19,7 +19,8 @@ extension AppState {
                 ? (claudeSessionInfo?.mcpServers.map(\.name) ?? [])
                 : claudeMCPServers.map(\.name),
             signedIn: claudeAuthStatus?.loggedIn == true,
-            chromeAvailable: claudeAuthStatus?.loggedIn == true && claudeAuthMethodLabel == "Claude AI"
+            chromeAvailable: claudeAuthStatus?.loggedIn == true && claudeAuthMethodLabel == "Claude AI",
+            thinkingAvailable: claudeCurrentModel?.supportsThinkingOff != false
         )
     }
 
